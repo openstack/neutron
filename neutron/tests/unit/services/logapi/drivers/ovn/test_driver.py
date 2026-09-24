@@ -571,6 +571,61 @@ class TestOVNDriver(TestOVNDriverBase):
                 self.assertEqual(acl['meter'], self._log_driver.meter_name)
 
     @mock.patch.object(sg_obj.SecurityGroup, 'get_sgs_stateful_flag')
+    def test_add_logging_options_to_acls_scoped_to_port_group(
+            self, get_stateful):
+        pg = self._fake_pg_dict()
+        other_pg = self._fake_pg_dict()
+        mock.patch.object(self._log_driver, '_pgs_from_log_obj',
+                          return_value=[pg]).start()
+        sg_id = pg['external_ids'][ovn_const.OVN_SG_EXT_ID_KEY]
+        get_stateful.return_value = {sg_id: True}
+        n_acls = [
+            {'port_group': pg['name'],
+             'priority': 1002,
+             'action': ovn_const.ACL_ACTION_ALLOW_RELATED,
+             'log': False,
+             'name': '',
+             'meter': [],
+             'severity': '',
+             'direction': 'from-lport',
+             'match': f'inport == @{pg["name"]} && ip4'},
+            {'port_group': other_pg['name'],
+             'priority': 1002,
+             'action': ovn_const.ACL_ACTION_ALLOW_RELATED,
+             'log': False,
+             'name': '',
+             'meter': [],
+             'severity': '',
+             'direction': 'from-lport',
+             'match': f'inport == @{other_pg["name"]} && ip4'},
+            {'priority': 1002,
+             'action': ovn_const.ACL_ACTION_ALLOW_RELATED,
+             'log': False,
+             'name': '',
+             'meter': [],
+             'severity': '',
+             'direction': 'from-lport',
+             'match': 'inport == "port-id" && ip4'},
+        ]
+        other_acl = n_acls[1].copy()
+        non_pg_acl = n_acls[2].copy()
+        log_obj = self._fake_log_obj(event=log_const.ALL_EVENT,
+                                     resource_id=sg_id, id='log-a')
+
+        with mock.patch.object(self._log_driver, '_get_logs',
+                               return_value=[log_obj]):
+            self._log_driver.add_logging_options_to_acls(
+                n_acls, self.context)
+
+        self.assertTrue(n_acls[0]['log'])
+        self.assertEqual(ovn_utils.ovn_name(log_obj.id), n_acls[0]['name'])
+        self.assertEqual('info', n_acls[0]['severity'])
+        self.assertEqual(self._log_driver.meter_name, n_acls[0]['meter'])
+        self.assertEqual(other_acl, n_acls[1])
+        self.assertEqual(non_pg_acl, n_acls[2])
+        get_stateful.assert_called_once_with(self.context, [sg_id])
+
+    @mock.patch.object(sg_obj.SecurityGroup, 'get_sgs_stateful_flag')
     def test__set_neutron_acls_log_stateless_sg(self, get_stateful):
         pg_dict = self._fake_pg_dict()
         sg_id = pg_dict['external_ids'][ovn_const.OVN_SG_EXT_ID_KEY]

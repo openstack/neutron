@@ -526,6 +526,8 @@ class OVNDriver(base.DriverBase):
             # differentiating value.
             for acl in neutron_acls:
                 acl_visits += 1
+                if acl.get('port_group') != pg['name']:
+                    continue
                 # skip acls used by a different network log
                 n_acl_name = acl['name']
                 if n_acl_name and n_acl_name != log_name:
