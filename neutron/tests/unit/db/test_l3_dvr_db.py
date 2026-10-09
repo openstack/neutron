@@ -77,7 +77,10 @@ class L3DvrTestCase(test_db_base_plugin_v2.NeutronDbPluginV2TestCase):
 
     def create_port(self, net_id, port_info):
         with db_api.CONTEXT_WRITER.using(self.ctx):
-            return self._create_port(self.fmt, net_id, **port_info)
+            # device_id is policy-protected, use admin context
+            is_admin = 'device_id' in port_info
+            return self._create_port(self.fmt, net_id, is_admin=is_admin,
+                                     **port_info)
 
     def _test__create_router_db(self, expected=False, distributed=None):
         router = self._create_router_dict(distributed=distributed)

@@ -664,6 +664,10 @@ class NeutronDbPluginV2TestCase(testlib_api.WebTestCase):
 
     def _make_port(self, fmt, net_id, expected_res_status=None,
                    as_admin=False, **kwargs):
+        # device_id and device_owner are restricted to admin/service roles
+        if (('device_id' in kwargs or 'device_owner' in kwargs) and
+                not kwargs.get('is_service')):
+            as_admin = True
         res = self._create_port(fmt, net_id, expected_res_status,
                                 is_admin=as_admin, **kwargs)
         self._check_http_response(res, expected_res_status)
@@ -1779,7 +1783,8 @@ fixed_ips=ip_address%%3D%s&fixed_ips=ip_address%%3D%s&fixed_ips=subnet_id%%3D%s
         with self.port() as port:
             data = {'port': {'admin_state_up': True,
                              'device_id': port['port']['device_id']}}
-            req = self.new_update_request('ports', data, port['port']['id'])
+            req = self.new_update_request('ports', data, port['port']['id'],
+                                          as_admin=True)
             res = self.deserialize(self.fmt, req.get_response(self.api))
             self.assertTrue(res['port']['admin_state_up'])
 
@@ -2293,7 +2298,8 @@ fixed_ips=ip_address%%3D%s&fixed_ips=ip_address%%3D%s&fixed_ips=subnet_id%%3D%s
             net_id = subnet['subnet']['network_id']
             device_owner = constants.DEVICE_OWNER_ROUTER_INTF
             res = self._create_port(self.fmt, net_id=net_id,
-                                    device_owner=device_owner, **kwargs)
+                                    device_owner=device_owner, is_admin=True,
+                                    **kwargs)
             port = self.deserialize(self.fmt, res)
             self.assertEqual(len(port['port']['fixed_ips']), 1)
             self.assertEqual(port['port']['fixed_ips'][0]['ip_address'],
@@ -3733,6 +3739,7 @@ class TestSubnetsV2(NeutronDbPluginV2TestCase):
         res = self._create_port(self.fmt,
                                 network['network']['id'],
                                 device_owner=constants.DEVICE_OWNER_DHCP,
+                                is_admin=True,
                                 fixed_ips=[
                                     {'subnet_id': subnet1['subnet']['id']},
                                     {'subnet_id': subnet2['subnet']['id']}
@@ -3793,6 +3800,7 @@ class TestSubnetsV2(NeutronDbPluginV2TestCase):
         kwargs = {}
         if port_owner:
             kwargs['device_owner'] = port_owner
+            kwargs['is_admin'] = True
             if port_owner in constants.ROUTER_INTERFACE_OWNERS:
                 kwargs['fixed_ips'] = [{'ip_address': 'fe80::1'}]
         res = self._create_port(self.fmt, net_id=network['network']['id'],

@@ -114,7 +114,8 @@ class _TestMaintenanceHelper(base.TestOVNFunctionalBase):
         if vnic_type is not None:
             data['port']['binding:vnic_type'] = vnic_type
 
-        req = self.new_create_request('ports', data, self.fmt)
+        req = self.new_create_request('ports', data, self.fmt,
+                                      as_admin=device_owner is not None)
         res = req.get_response(self.api)
         return self.deserialize(self.fmt, res)['port']
 

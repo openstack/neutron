@@ -877,7 +877,8 @@ class TestMl2SubnetsV2(test_plugin.TestSubnetsV2,
                 plugin.create_port_db = create_port
                 res = self._create_port(
                     self.fmt, s2['subnet']['network_id'], fixed_ips=fixed_ips,
-                    device_owner=constants.DEVICE_OWNER_DHCP, subnet=s1)
+                    device_owner=constants.DEVICE_OWNER_DHCP, subnet=s1,
+                    is_admin=True)
                 self.assertIn('Subnet %s could not be found.'
                               % s2['subnet']['id'], res.text)
 
@@ -3842,7 +3843,8 @@ class TestFaultyMechansimDriver(Ml2PluginV2FaultyDriverTestCase):
                             'admin_state_up': 1,
                             'fixed_ips':
                                 [{'subnet_id': subnet_id}]}}
-                    port_req = self.new_create_request('ports', data)
+                    port_req = self.new_create_request('ports', data,
+                                                       as_admin=True)
                     port_res = port_req.get_response(self.api)
                     self.assertEqual(201, port_res.status_int)
                     port = self.deserialize(self.fmt, port_res)

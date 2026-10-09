@@ -797,7 +797,7 @@ class TestExternalPorts(base.TestOVNFunctionalBase):
             'port': {'device_owner': "network:router_gateway"}
         }
         port_req = self.new_update_request(
-            'ports', port_upt_data, port['id'], self.fmt)
+            'ports', port_upt_data, port['id'], self.fmt, as_admin=True)
         port_res = port_req.get_response(self.api)
 
     @mock.patch('neutron.objects.router.Router.get_object')

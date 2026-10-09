@@ -206,6 +206,7 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
             res = self._create_port(self.fmt, n1['network']['id'],
                                     name='n1-' + p,
                                     device_owner='compute:None',
+                                    is_admin=True,
                                     **port_kwargs)
             port = self.deserialize(self.fmt, res)
             n1_port_dict[p] = port['port']['id']
@@ -636,6 +637,7 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
             res = self._create_port(self.fmt, n4['network']['id'],
                                     name='n4-' + p,
                                     device_owner='compute:None',
+                                    is_admin=True,
                                     **port_kwargs)
             port = self.deserialize(self.fmt, res)
 
@@ -1810,12 +1812,12 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
 
         res = self._create_port(
             self.fmt, net['id'], arg_list=('qos_policy_id', ),
-            name='n1-port1', device_owner='compute:nova',
+            name='n1-port1', device_owner='compute:nova', is_admin=True,
             qos_policy_id=qos_maxbw['id'])
         port_1 = self.deserialize(self.fmt, res)['port']
         res = self._create_port(
             self.fmt, net['id'], arg_list=('qos_policy_id', ),
-            name='n1-port2', device_owner='compute:nova',
+            name='n1-port2', device_owner='compute:nova', is_admin=True,
             qos_policy_id=qos_dscp['id'])
         port_2 = self.deserialize(self.fmt, res)['port']
 
