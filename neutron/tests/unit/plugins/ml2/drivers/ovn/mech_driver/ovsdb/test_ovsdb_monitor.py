@@ -304,10 +304,22 @@ class TestPortBindingChassisUpdateEvent(base.BaseTestCase):
         self.driver = mock.Mock()
         self.event = ovsdb_monitor.PortBindingChassisUpdateEvent(self.driver)
 
-    def _test_event(self, event, row, old):
-        if self.event.matches(event, row, old):
+    def _test_event(self, event, row, old, expected_match,
+                    expected_status_up=None):
+        # When an event matches, ovsdbapp logs the row via idlutils.row2str,
+        # which needs a real UUID; FakeOvsdbRow defaults ``uuid`` to a string.
+        row.uuid = uuid.uuid4()
+        if old is not None:
+            old.uuid = uuid.uuid4()
+        # Assert the match decision explicitly so a positive case cannot
+        # silently pass through the no-match branch (and vice versa).
+        self.assertEqual(expected_match, self.event.matches(event, row, old))
+        if expected_match:
             self.event.run(event, row, old)
-            self.driver.set_port_status_up.assert_called()
+        if expected_status_up is None:
+            expected_status_up = expected_match
+        if expected_status_up:
+            self.driver.set_port_status_up.assert_called_once()
         else:
             self.driver.set_port_status_up.assert_not_called()
         self.driver.set_port_status_up.reset_mock()
@@ -320,7 +332,7 @@ class TestPortBindingChassisUpdateEvent(base.BaseTestCase):
             attrs={'name': 'Port_Binding'})
         ovsdb_row = fakes.FakeOvsdbRow.create_one_ovsdb_row
         self.driver.nb_ovn.lookup.return_value = ovsdb_row(
-            attrs={'up': True, 'enabled': True})
+            attrs={'up': [True], 'enabled': [True]})
 
         # Port binding change.
         self._test_event(
@@ -329,7 +341,8 @@ class TestPortBindingChassisUpdateEvent(base.BaseTestCase):
                              'type': '_fake_', 'logical_port': 'foo',
                              'options': {}}),
             ovsdb_row(attrs={'_table': pbtable, 'chassis': 'two',
-                             'type': '_fake_'}))
+                             'type': '_fake_'}),
+            expected_match=True)
 
         # Port binding change because of a live migration in progress.
         options = {
@@ -340,7 +353,40 @@ class TestPortBindingChassisUpdateEvent(base.BaseTestCase):
                              'type': '_fake_', 'logical_port': 'foo',
                              'options': options}),
             ovsdb_row(attrs={'_table': pbtable, 'chassis': 'two',
-                             'type': '_fake_'}))
+                             'type': '_fake_'}),
+            expected_match=True)
+
+    def _test_event_chassis_change_no_status_up(self):
+        pbtable = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'name': 'Port_Binding'})
+        ovsdb_row = fakes.FakeOvsdbRow.create_one_ovsdb_row
+        self._test_event(
+            self.event.ROW_UPDATE,
+            ovsdb_row(attrs={'_table': pbtable, 'chassis': 'one',
+                             'type': '_fake_', 'logical_port': 'foo',
+                             'options': {}}),
+            ovsdb_row(attrs={'_table': pbtable, 'chassis': 'two',
+                             'type': '_fake_'}),
+            expected_match=True, expected_status_up=False)
+
+    def test_event_no_status_up_lsp_down(self):
+        self.driver.nb_ovn.lookup.return_value = (
+            fakes.FakeOvsdbRow.create_one_ovsdb_row(
+                attrs={'up': [False], 'enabled': [True]}))
+        self._test_event_chassis_change_no_status_up()
+
+    def test_event_no_status_up_lsp_disabled(self):
+        self.driver.nb_ovn.lookup.return_value = (
+            fakes.FakeOvsdbRow.create_one_ovsdb_row(
+                attrs={'up': [True], 'enabled': [False]}))
+        self._test_event_chassis_change_no_status_up()
+
+    def test_event_lsp_deleted_before_run(self):
+        self.driver.nb_ovn.lookup.side_effect = idlutils.RowNotFound(
+            table='Logical_Switch_Port', col='name', match='foo')
+        self._test_event_chassis_change_no_status_up()
+        self.driver.nb_ovn.lookup.assert_called_once_with(
+            'Logical_Switch_Port', 'foo')
 
 
 class TestPortBindingUpdateVirtualPortsEvent(base.BaseTestCase):
