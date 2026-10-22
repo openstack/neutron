@@ -270,15 +270,6 @@ class PortBindingChassisUpdateEvent(row_event.RowEvent):
             return False
         if row.type == ovn_const.OVN_CHASSIS_REDIRECT:
             return False
-        try:
-            lsp = self.driver.nb_ovn.lookup('Logical_Switch_Port',
-                                            row.logical_port)
-        except idlutils.RowNotFound:
-            LOG.warning("Logical Switch Port %(port)s not found for "
-                        "Port_Binding %(binding)s",
-                        {'port': row.logical_port, 'binding': row.uuid})
-            return False
-
         req_chassis = utils.get_requested_chassis(
             row.options.get(ovn_const.LSP_OPTIONS_REQUESTED_CHASSIS_KEY, ''))
         if len(req_chassis) > 1:
@@ -288,9 +279,24 @@ class PortBindingChassisUpdateEvent(row_event.RowEvent):
             # ``LogicalSwitchPortUpdateUpEvent`` events.
             return False
 
-        return utils.is_lsp_enabled(lsp) and utils.is_lsp_up(lsp)
+        return True
 
     def run(self, event, row, old=None):
+        # Matching runs under the SB IDL lock. Defer the NB lookup to the
+        # notification thread to avoid deadlocking with NB transactions
+        # that read SB while scheduling gateway chassis.
+        try:
+            lsp = self.driver.nb_ovn.lookup('Logical_Switch_Port',
+                                            row.logical_port)
+        except idlutils.RowNotFound:
+            LOG.warning("Logical Switch Port %(port)s not found for "
+                        "Port_Binding %(binding)s",
+                        {'port': row.logical_port, 'binding': row.uuid})
+            return
+
+        if not (utils.is_lsp_enabled(lsp) and utils.is_lsp_up(lsp)):
+            return
+
         self.driver.set_port_status_up(row.logical_port)
 
 
