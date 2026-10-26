@@ -15,16 +15,20 @@
 
 import copy
 
+from neutron_lib.api.definitions import availability_zone as az_def
 from neutron_lib.callbacks import events
 from neutron_lib.callbacks import registry
 from neutron_lib.callbacks import resources
 from neutron_lib import constants
 from neutron_lib.db import api as db_api
+from neutron_lib.exceptions import availability_zone as az_exc
 from oslo_log import log as logging
 from oslo_utils import excutils
 
 from neutron.common.ovn import constants as ovn_const
+from neutron.common.ovn import exceptions as ovn_exc
 from neutron.common.ovn import utils
+from neutron.common import utils as common_utils
 from neutron.conf.plugins.ml2.drivers.ovn import ovn_conf
 from neutron.db import ovn_l3_hamode_db as ovn_l3_ha
 from neutron.db import ovn_revision_numbers_db as db_rev
@@ -63,6 +67,72 @@ class OvnDriver(base.L3ServiceProvider,
             context, router_id, ovn_const.TYPE_ROUTERS,
             std_attr_id=router_db.standard_attr_id)
 
+    @registry.receives(resources.ROUTER, [events.PRECOMMIT_UPDATE])
+    def _validate_router_az_update(self, resource, event, trigger, payload):
+        """Reject AZ hint updates when no gateway chassis candidates exist."""
+        request_body = payload.request_body
+        if not request_body or az_def.AZ_HINTS not in request_body:
+            return
+
+        old_router = payload.states[0]
+        if not utils.is_ovn_provider_router(old_router):
+            return
+
+        if not old_router.get('external_gateway_info'):
+            return
+
+        new_az_hints = common_utils.get_az_hints(request_body)
+        old_az_hints = old_router.get(az_def.AZ_HINTS) or []
+        if set(new_az_hints) == set(old_az_hints):
+            return
+
+        context = payload.context
+        try:
+            self.l3plugin.validate_availability_zones(
+                context, 'router', new_az_hints)
+        except az_exc.AvailabilityZoneNotFound:
+            # Unknown AZs are reported by RouterAvailabilityZoneMixin.
+            return
+
+        admin_ctx = context.elevated()
+        router_id = payload.resource_id
+        ovn_client = self.l3plugin._ovn_client
+
+        tunnelled_checked = False
+        for gw_port in ovn_client._get_router_gw_ports(
+                admin_ctx, router_id):
+            port_net = ovn_client._plugin.get_network(
+                admin_ctx, gw_port['network_id'])
+            physnet = ovn_client._get_physnet(admin_ctx, port_net, gw_port)
+            if physnet is None:
+                # The gateway ports in tunnelled networks share the router
+                # HA_Chassis_Group, check it only once.
+                if not tunnelled_checked:
+                    self._validate_tunnelled_gw_candidates(
+                        ovn_client, router_id, new_az_hints)
+                    tunnelled_checked = True
+                continue
+            candidates = ovn_client.get_candidates_for_scheduling(
+                physnet, availability_zone_hints=new_az_hints)
+            if not candidates:
+                raise ovn_exc.NoGatewayChassisCandidates(
+                    router_id=router_id,
+                    az_hints=', '.join(new_az_hints) or 'none',
+                    physnet=physnet)
+
+    @staticmethod
+    def _validate_tunnelled_gw_candidates(ovn_client, router_id, az_hints):
+        """Reject the AZ hints that would empty the router HA_Chassis_Group.
+
+        The candidates are filtered as in ``sync_ha_chassis_group_router``,
+        that removes all the HA_Chassis if there are no candidates.
+        """
+        chassis_list = ovn_client._sb_idl.get_gateway_chassis_from_cms_options(
+            name_only=False)
+        if not utils.get_ha_chassis_group_candidates(chassis_list, az_hints):
+            raise ovn_exc.NoTunnelledGatewayChassisCandidates(
+                router_id=router_id, az_hints=', '.join(az_hints) or 'none')
+
     @registry.receives(resources.ROUTER, [events.AFTER_CREATE])
     def _process_router_create(self, resource, event, trigger, payload):
         router = payload.states[0]
@@ -92,8 +162,24 @@ class OvnDriver(base.L3ServiceProvider,
         except Exception:
             with excutils.save_and_reraise_exception():
                 LOG.exception('Unable to update lrouter %s', router_id)
-                revert_router = {'router': original}
+                revert_router = {'router': dict(original)}
+                old_az_hints = revert_router['router'].pop(az_def.AZ_HINTS,
+                                                           None)
+                new_az_hints = updated.get(az_def.AZ_HINTS) or []
+                if (old_az_hints is not None and
+                        set(old_az_hints) != set(new_az_hints)):
+                    # The previous AZ hints were valid when stored; restore
+                    # them without the AZ and gateway chassis availability
+                    # checks, which could fail now and abort the revert.
+                    self._restore_router_az_hints(context, router_id,
+                                                  old_az_hints)
                 self.l3plugin.update_router(context, router_id, revert_router)
+
+    def _restore_router_az_hints(self, context, router_id, az_hints):
+        with db_api.CONTEXT_WRITER.using(context):
+            router_db = self.l3plugin._get_router(context, router_id)
+            self.l3plugin.set_extra_attr_value(router_db, az_def.AZ_HINTS,
+                                               az_hints)
 
     @registry.receives(resources.ROUTER, [events.AFTER_DELETE])
     def _process_router_delete(self, resource, event, trigger, payload):

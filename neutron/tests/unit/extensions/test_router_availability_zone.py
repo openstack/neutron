@@ -11,10 +11,16 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from unittest import mock
+
 from neutron_lib.api.definitions import l3 as l3_apidef
 from neutron_lib.api.definitions import router_availability_zone
+from neutron_lib.api.definitions import \
+    router_availability_zone_hints_writable as raz_writable
 from neutron_lib import constants as lib_const
+from neutron_lib.exceptions import availability_zone as az_exc
 from neutron_lib.plugins import constants
+from neutron_lib.plugins import directory
 from oslo_config import cfg
 
 from neutron.db.availability_zone import router as router_az_db
@@ -37,7 +43,8 @@ class AZRouterTestPlugin(l3_db.L3_NAT_db_mixin,
                          l3_agentschedulers_db.AZL3AgentSchedulerDbMixin):
     supported_extension_aliases = [l3_apidef.ALIAS,
                                    lib_const.L3_AGENT_SCHEDULER_EXT_ALIAS,
-                                   router_availability_zone.ALIAS]
+                                   router_availability_zone.ALIAS,
+                                   raz_writable.ALIAS]
 
     @classmethod
     def get_plugin_type(cls):
@@ -104,3 +111,80 @@ class TestAZRouterCase(test_az.AZTestCommon, test_l3.L3NatTestCaseMixin):
             res = self._show('routers', router['router']['id'])
             self.assertCountEqual(az_hints,
                                   res['router']['availability_zone_hints'])
+
+    def test_update_router_az_hints(self):
+        self._register_azs()
+        az_hints = ['nova2']
+        with self.router(availability_zone_hints=az_hints) as router:
+            router_id = router['router']['id']
+            new_az_hints = ['nova3']
+            res = self._update('routers', router_id,
+                               {'router': {'availability_zone_hints':
+                                           new_az_hints}})
+            self.assertCountEqual(
+                new_az_hints,
+                res['router']['availability_zone_hints'])
+
+    def test_update_router_az_hints_multiple(self):
+        self._register_azs()
+        az_hints = ['nova2']
+        with self.router(availability_zone_hints=az_hints) as router:
+            router_id = router['router']['id']
+            new_az_hints = ['nova2', 'nova3']
+            res = self._update('routers', router_id,
+                               {'router': {'availability_zone_hints':
+                                           new_az_hints}})
+            self.assertCountEqual(
+                new_az_hints,
+                res['router']['availability_zone_hints'])
+
+    def test_update_router_az_hints_clear(self):
+        self._register_azs()
+        az_hints = ['nova2']
+        with self.router(availability_zone_hints=az_hints) as router:
+            router_id = router['router']['id']
+            res = self._update('routers', router_id,
+                               {'router': {'availability_zone_hints': []}})
+            self.assertEqual([], res['router']['availability_zone_hints'])
+            res = self._show('routers', router_id)
+            self.assertEqual([], res['router']['availability_zone_hints'])
+
+    def test_update_router_az_hints_invalid(self):
+        self._register_azs()
+        az_hints = ['nova2']
+        with self.router(availability_zone_hints=az_hints) as router:
+            router_id = router['router']['id']
+            self._update('routers', router_id,
+                         {'router': {'availability_zone_hints':
+                                     ['nova-nonexistent']}},
+                         expected_code=404)
+
+    def test_update_router_az_hints_unchanged_not_validated(self):
+        self._register_azs()
+        az_hints = ['nova2']
+        with self.router(availability_zone_hints=az_hints) as router:
+            router_id = router['router']['id']
+            l3_plugin = directory.get_plugin(constants.L3)
+            with mock.patch.object(
+                    l3_plugin, 'validate_availability_zones',
+                    side_effect=az_exc.AvailabilityZoneNotFound(
+                        availability_zone='nova2')) as mock_validate:
+                res = self._update('routers', router_id,
+                                   {'router': {'availability_zone_hints':
+                                               az_hints}})
+            mock_validate.assert_not_called()
+            self.assertCountEqual(
+                az_hints,
+                res['router']['availability_zone_hints'])
+
+    def test_update_router_without_az_hints_preserves_existing(self):
+        self._register_azs()
+        az_hints = ['nova2']
+        with self.router(availability_zone_hints=az_hints) as router:
+            router_id = router['router']['id']
+            # Update without az_hints field should not change them
+            res = self._update('routers', router_id,
+                               {'router': {'name': 'updated-name'}})
+            self.assertCountEqual(
+                az_hints,
+                res['router']['availability_zone_hints'])

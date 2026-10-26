@@ -23,6 +23,7 @@ from neutron_lib.services.qos import constants as qos_const
 from oslo_config import cfg
 from oslo_utils import strutils
 from oslo_utils import uuidutils
+from webob import exc
 
 from neutron.common.ovn import constants as ovn_const
 from neutron.common.ovn import utils as ovn_utils
@@ -601,3 +602,304 @@ class TestOVNClient(base.TestOVNFunctionalBase,
                         lrp_name).execute(check_error=True)
                     self.assertEqual('foreign-val',
                                      lrp.options.get('foreign-key'))
+
+    def test_update_router_az_hints(self):
+        """Updating AZ hints reschedules the gateway to a different chassis."""
+        ch_az0 = self.add_fake_chassis(
+            'host1', physical_nets=['datacentre'], enable_chassis_as_gw=True,
+            azs=['az0'])
+        ch_az1 = self.add_fake_chassis(
+            'host2', physical_nets=['datacentre'], enable_chassis_as_gw=True,
+            azs=['az1'])
+        net_arg = {provider_net.NETWORK_TYPE: 'flat',
+                   provider_net.PHYSICAL_NETWORK: 'datacentre',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+                    lr_name = ovn_utils.ovn_name(router_id)
+
+                    # Verify initial state: HCG has az0 and the chassis
+                    # is the one in az0.
+                    hcg = self.nb_api.lookup('HA_Chassis_Group', lr_name)
+                    self.assertEqual(
+                        'az0',
+                        hcg.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+                    ha_chassis_names = [
+                        hc.chassis_name for hc in hcg.ha_chassis]
+                    self.assertIn(ch_az0, ha_chassis_names)
+                    self.assertNotIn(ch_az1, ha_chassis_names)
+
+                    # Update AZ hints to az1
+                    self._update(
+                        'routers', router_id,
+                        {'router': {'availability_zone_hints': ['az1']}},
+                        as_admin=True)
+
+                    # After the update, the HCG metadata and the actual
+                    # chassis membership must reflect the new AZ.
+                    hcg = self.nb_api.lookup('HA_Chassis_Group', lr_name)
+                    self.assertEqual(
+                        'az1',
+                        hcg.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+                    ha_chassis_names = [
+                        hc.chassis_name for hc in hcg.ha_chassis]
+                    self.assertIn(ch_az1, ha_chassis_names)
+                    self.assertNotIn(ch_az0, ha_chassis_names)
+
+    def test_update_router_az_hints_no_chassis_in_new_az(self):
+        """Reject an AZ update without a matching gateway chassis."""
+        ch_az0 = self.add_fake_chassis(
+            'host1', physical_nets=['datacentre'], enable_chassis_as_gw=True,
+            azs=['az0'])
+        # Make az1 valid, but provide no chassis in it with the required
+        # physical network mapping.
+        self.add_fake_chassis('host2', enable_chassis_as_gw=True,
+                              azs=['az1'])
+        net_arg = {provider_net.NETWORK_TYPE: 'flat',
+                   provider_net.PHYSICAL_NETWORK: 'datacentre',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+                    lr_name = ovn_utils.ovn_name(router_id)
+                    hcg_before = self.nb_api.lookup(
+                        'HA_Chassis_Group', lr_name)
+                    ha_chassis_before = {
+                        hc.chassis_name for hc in hcg_before.ha_chassis}
+
+                    res = self._update(
+                        'routers', router_id,
+                        {'router': {'availability_zone_hints': ['az1']}},
+                        expected_code=exc.HTTPConflict.code, as_admin=True)
+                    self.assertEqual('NoGatewayChassisCandidates',
+                                     res['NeutronError']['type'])
+
+                    router_after = self._show(
+                        'routers', router_id, as_admin=True)['router']
+                    self.assertEqual(
+                        ['az0'], router_after['availability_zone_hints'])
+                    hcg_after = self.nb_api.lookup(
+                        'HA_Chassis_Group', lr_name)
+                    self.assertEqual(
+                        'az0',
+                        hcg_after.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+                    ha_chassis_after = {
+                        hc.chassis_name for hc in hcg_after.ha_chassis}
+                    self.assertEqual(ha_chassis_before, ha_chassis_after)
+                    self.assertIn(ch_az0, ha_chassis_after)
+
+    def test_update_router_az_hints_unknown_az(self):
+        """Reject an unknown AZ with only AvailabilityZoneNotFound."""
+        self.add_fake_chassis(
+            'host1', physical_nets=['datacentre'], enable_chassis_as_gw=True,
+            azs=['az0'])
+        net_arg = {provider_net.NETWORK_TYPE: 'flat',
+                   provider_net.PHYSICAL_NETWORK: 'datacentre',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+
+                    res = self._update(
+                        'routers', router_id,
+                        {'router': {
+                            'availability_zone_hints': ['az-nonexistent']}},
+                        expected_code=exc.HTTPNotFound.code, as_admin=True)
+                    self.assertEqual('AvailabilityZoneNotFound',
+                                     res['NeutronError']['type'])
+
+                    router_after = self._show(
+                        'routers', router_id, as_admin=True)['router']
+                    self.assertEqual(
+                        ['az0'], router_after['availability_zone_hints'])
+
+    def test_update_router_az_hints_no_change(self):
+        """Updating AZ hints to the same value does not reschedule."""
+        self.add_fake_chassis('host1', physical_nets=['datacentre'],
+                              enable_chassis_as_gw=True, azs=['az0'])
+        net_arg = {provider_net.NETWORK_TYPE: 'flat',
+                   provider_net.PHYSICAL_NETWORK: 'datacentre',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+                    lr_name = ovn_utils.ovn_name(router_id)
+
+                    hcg_before = self.nb_api.lookup(
+                        'HA_Chassis_Group', lr_name)
+                    ha_chassis_before = sorted(
+                        [hc.chassis_name for hc in hcg_before.ha_chassis])
+
+                    # Update with same AZ hints
+                    self._update(
+                        'routers', router_id,
+                        {'router': {'availability_zone_hints': ['az0']}},
+                        as_admin=True)
+
+                    hcg_after = self.nb_api.lookup(
+                        'HA_Chassis_Group', lr_name)
+                    ha_chassis_after = sorted(
+                        [hc.chassis_name for hc in hcg_after.ha_chassis])
+
+                    self.assertEqual(ha_chassis_before, ha_chassis_after)
+                    self.assertEqual(
+                        'az0',
+                        hcg_after.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+
+    def test_update_router_az_hints_clear(self):
+        """Clearing AZ hints makes all gateway chassis eligible."""
+        ch_az0 = self.add_fake_chassis(
+            'host1', physical_nets=['datacentre'], enable_chassis_as_gw=True,
+            azs=['az0'])
+        ch_az1 = self.add_fake_chassis(
+            'host2', physical_nets=['datacentre'], enable_chassis_as_gw=True,
+            azs=['az1'])
+        net_arg = {provider_net.NETWORK_TYPE: 'flat',
+                   provider_net.PHYSICAL_NETWORK: 'datacentre',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+                    lr_name = ovn_utils.ovn_name(router_id)
+
+                    hcg = self.nb_api.lookup('HA_Chassis_Group', lr_name)
+                    self.assertEqual(
+                        [ch_az0], [hc.chassis_name for hc in hcg.ha_chassis])
+
+                    res = self._update(
+                        'routers', router_id,
+                        {'router': {'availability_zone_hints': []}},
+                        as_admin=True)
+                    self.assertEqual(
+                        [], res['router']['availability_zone_hints'])
+
+                    router_after = self._show(
+                        'routers', router_id, as_admin=True)['router']
+                    self.assertEqual(
+                        [], router_after['availability_zone_hints'])
+
+                    lr = self.nb_api.lookup('Logical_Router', lr_name)
+                    self.assertEqual(
+                        '',
+                        lr.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+
+                    # The gateway can now use the chassis in az1 as well,
+                    # but the current primary chassis is preserved.
+                    hcg = self.nb_api.lookup('HA_Chassis_Group', lr_name)
+                    self.assertEqual(
+                        '',
+                        hcg.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+                    ch_prio = sorted(
+                        ((hc.chassis_name, hc.priority)
+                         for hc in hcg.ha_chassis),
+                        key=lambda item: item[1], reverse=True)
+                    self.assertEqual([ch_az0, ch_az1],
+                                     [ch for ch, _ in ch_prio])
+
+    def test_update_router_az_hints_clear_no_chassis(self):
+        """Reject clearing AZ hints without any gateway chassis."""
+        # Make az0 valid, but provide no chassis with the required physical
+        # network mapping, so the gateway cannot be scheduled anywhere.
+        self.add_fake_chassis('host1', enable_chassis_as_gw=True,
+                              azs=['az0'])
+        net_arg = {provider_net.NETWORK_TYPE: 'flat',
+                   provider_net.PHYSICAL_NETWORK: 'datacentre',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+                    lr_name = ovn_utils.ovn_name(router_id)
+
+                    res = self._update(
+                        'routers', router_id,
+                        {'router': {'availability_zone_hints': []}},
+                        expected_code=exc.HTTPConflict.code, as_admin=True)
+                    self.assertEqual('NoGatewayChassisCandidates',
+                                     res['NeutronError']['type'])
+
+                    router_after = self._show(
+                        'routers', router_id, as_admin=True)['router']
+                    self.assertEqual(
+                        ['az0'], router_after['availability_zone_hints'])
+                    lr = self.nb_api.lookup('Logical_Router', lr_name)
+                    self.assertEqual(
+                        'az0',
+                        lr.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))
+
+    def test_update_router_az_hints_tunnelled_network(self):
+        """Updating AZ hints on a tunnelled external network."""
+        self.add_fake_chassis('host1', enable_chassis_as_gw=True,
+                              azs=['az0'])
+        self.add_fake_chassis('host2', enable_chassis_as_gw=True,
+                              azs=['az1'])
+        net_arg = {provider_net.NETWORK_TYPE: 'geneve',
+                   external_net.EXTERNAL: True}
+        with self.network('test-ext', as_admin=True,
+                          arg_list=tuple(net_arg.keys()),
+                          **net_arg) as net:
+            with self.subnet(net, cidr='10.200.0.0/24'):
+                ext_gw = {'network_id': net['network']['id']}
+                with self.router(
+                        external_gateway_info=ext_gw,
+                        availability_zone_hints=['az0']) as router:
+                    router_id = router['router']['id']
+                    lr_name = ovn_utils.ovn_name(router_id)
+
+                    # Update AZ hints to az1 on a tunnelled network
+                    self._update(
+                        'routers', router_id,
+                        {'router': {'availability_zone_hints': ['az1']}},
+                        as_admin=True)
+
+                    # Verify the HCG reflects the new AZ (sync path)
+                    hcg = self.nb_api.lookup(
+                        'HA_Chassis_Group', lr_name, default=None)
+                    self.assertIsNotNone(hcg)
+                    self.assertEqual(
+                        'az1',
+                        hcg.external_ids.get(
+                            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY))

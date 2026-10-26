@@ -1,0 +1,18 @@
+---
+features:
+  - |
+    The OVN driver now supports the
+    ``router-availability-zone-hints-writable`` API extension, allowing a
+    router's availability zone hints to be updated after creation. Changing
+    the hints may reschedule the router's gateway if its current chassis does
+    not match the requested hints. Setting the hints to an empty list behaves
+    as if the router had been created without hints: if
+    ``[DEFAULT] default_availability_zones`` is set, those availability zones
+    are used instead. Otherwise, gateway ports on physical (flat or VLAN)
+    external networks may be scheduled on any gateway chassis with the
+    required physical network, while gateway ports on tunnelled external
+    networks may only be scheduled on gateway chassis without any
+    availability zone. The update is validated before it is stored: if no
+    eligible gateway chassis are available for the router gateway ports with
+    the requested hints, the request is rejected with HTTP 409 Conflict and
+    the router is left unchanged.

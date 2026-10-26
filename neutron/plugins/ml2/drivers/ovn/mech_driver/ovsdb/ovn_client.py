@@ -1764,6 +1764,41 @@ class OVNClient:
                     context, router_id, added, removed, txn=txn)
                 self._qos_driver.update_router(context, txn, new_router)
 
+                # Reschedule gw chassis if AZ hints changed and the gateway
+                # was not re-created.
+                if not added_gw_ports and ovn_router:
+                    old_az_string = ovn_router.external_ids.get(
+                        ovn_const.OVN_AZ_HINTS_EXT_ID_KEY, '')
+                    old_az_hints = (old_az_string.split(',')
+                                   if old_az_string else [])
+                    new_az_hints = common_utils.get_az_hints(new_router)
+                    if set(new_az_hints) != set(old_az_hints):
+                        admin_ctx = context.elevated()
+                        tunnelled_synced = False
+                        for gw_port in self._get_router_gw_ports(
+                                admin_ctx, router_id):
+                            port_net = self._plugin.get_network(
+                                admin_ctx, gw_port['network_id'])
+                            physnet = self._get_physnet(
+                                admin_ctx, port_net, gw_port)
+                            if physnet is None:
+                                # sync the HA Chassis Group with new AZ
+                                # hints in tunnelled external networks; it
+                                # is shared by all the router gateway ports,
+                                # so it needs to be synchronized only once.
+                                if not tunnelled_synced:
+                                    utils.sync_ha_chassis_group_router(
+                                        admin_ctx, self._nb_idl,
+                                        self._sb_idl, router_id, txn)
+                                    tunnelled_synced = True
+                                continue
+                            lrp_name = utils.ovn_lrouter_port_name(
+                                gw_port['id'])
+                            txn.add(self._nb_idl.reschedule_gateway(
+                                lrp_name, self._sb_idl, router_name,
+                                self._l3_plugin, physnet,
+                                new_az_hints))
+
             if check_rev_cmd.result == ovn_const.TXN_COMMITTED:
                 db_rev.bump_revision(context, new_router,
                                      ovn_const.TYPE_ROUTERS)
@@ -1852,10 +1887,11 @@ class OVNClient:
         if availability_zone_hints:
             LOG.debug('Filtering Chassis candidates by availability zone '
                       'hints: %s', ', '.join(availability_zone_hints))
-            candidates = [ch for ch in candidates
-                          for az in availability_zone_hints
-                          if az in utils.get_chassis_availability_zones(
-                              self._sb_idl.lookup('Chassis', ch, None))]
+            az_hints_set = set(availability_zone_hints)
+            candidates = [
+                ch for ch in candidates
+                if az_hints_set & utils.get_chassis_availability_zones(
+                    self._sb_idl.lookup('Chassis', ch, None))]
 
         LOG.debug('Chassis candidates for scheduling gateway router ports '
                   'for "%s" physical network: %s', physnet, candidates)

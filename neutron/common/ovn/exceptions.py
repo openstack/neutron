@@ -18,6 +18,20 @@ from neutron_lib import exceptions as n_exc
 from neutron._i18n import _
 
 
+class NoGatewayChassisCandidates(n_exc.Conflict):
+    message = _('No gateway chassis candidates are available for router '
+                '%(router_id)s with availability zone hints %(az_hints)s '
+                'on physical network %(physnet)s. Existing gateway '
+                'chassis assignments were left unchanged.')
+
+
+class NoTunnelledGatewayChassisCandidates(n_exc.Conflict):
+    message = _('No gateway chassis candidates are available for router '
+                '%(router_id)s with availability zone hints %(az_hints)s '
+                'for the gateway ports in tunnelled networks. Existing '
+                'gateway chassis assignments were left unchanged.')
+
+
 class RevisionConflict(n_exc.NeutronException):
     message = _('OVN revision number for %(resource_id)s (type: '
                 '%(resource_type)s) is higher than the given '

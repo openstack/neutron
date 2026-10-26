@@ -175,6 +175,28 @@ class API(api.API, metaclass=abc.ABCMeta):
         """
 
     @abc.abstractmethod
+    def reschedule_gateway(self, g_name, sb_api, lrouter_name, plugin,
+                           physnet, az_hints):
+        """Reschedule an existing gateway after availability zone hints change
+
+        Preserves the primary chassis when still valid for the new
+        availability zone hints to minimise network flaps.
+
+        :param g_name:       The unique name of the lrouter port
+        :type g_name:        string
+        :param sb_api:       IDL for the OVN SB API
+        :type class:         :class:`OvsdbSbOvnIdl`
+        :param lrouter_name: The unique name of the lrouter
+        :type lrouter_name:  string
+        :param plugin:       The L3 plugin to call back to for lookups
+        :type plugin:        :class:`OVNL3RouterPlugin`
+        :param physnet:      Physnet for lrouter port
+        :type physnet:       string
+        :param az_hints:     New availability zone hints for the router
+        :type az_hints:      List[string]
+        """
+
+    @abc.abstractmethod
     def delete_lrouter_port(self, name, lrouter, if_exists=True):
         """Create a command to delete an OVN lrouter port
 

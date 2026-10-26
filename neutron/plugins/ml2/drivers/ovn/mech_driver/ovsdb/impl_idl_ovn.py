@@ -567,6 +567,11 @@ class OvsdbNbOvnIdl(nb_impl_idl.OvnNbApiIdlImpl, Backend):
         return cmd.ScheduleNewGatewayCommand(
             self, g_name, sb_api, lrouter_name, plugin, physnet, az_hints)
 
+    def reschedule_gateway(self, g_name, sb_api, lrouter_name, plugin,
+                           physnet, az_hints):
+        return cmd.RescheduleGatewayCommand(
+            self, g_name, sb_api, lrouter_name, plugin, physnet, az_hints)
+
     def update_lrouter_port(self, name, if_exists=True, **columns):
         return cmd.UpdateLRouterPortCommand(self, name, if_exists, **columns)
 
