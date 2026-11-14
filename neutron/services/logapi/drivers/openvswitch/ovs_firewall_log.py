@@ -228,7 +228,7 @@ class OVSFirewallLoggingDriver(log_ext.LoggingDriver):
         self.cookie_ids_to_delete.add(cookie.id)
 
     def start_logging(self, context, **kwargs):
-        LOG.debug("start logging: %s", str(kwargs))
+        LOG.debug("start logging: %s", kwargs)
         for resource_type in self.SUPPORTED_LOGGING_TYPES:
             # handle port updated, agent restarted
             if 'port_id' in kwargs:
@@ -239,7 +239,7 @@ class OVSFirewallLoggingDriver(log_ext.LoggingDriver):
                     '_create', context, resource_type, **kwargs)
 
     def stop_logging(self, context, **kwargs):
-        LOG.debug("stop logging: %s", str(kwargs))
+        LOG.debug("stop logging: %s", kwargs)
         for resource_type in self.SUPPORTED_LOGGING_TYPES:
             # handle port deleted
             if 'port_id' in kwargs:
@@ -353,7 +353,7 @@ class OVSFirewallLoggingDriver(log_ext.LoggingDriver):
         ovsfw.create_reg_numbers(kwargs)
         if isinstance(dl_type, int):
             kwargs['dl_type'] = f"0x{dl_type:04x}"
-        LOG.debug("Add flow firewall log %s", str(kwargs))
+        LOG.debug("Add flow firewall log %s", kwargs)
         if self._deferred:
             self.int_br.add_flow(**kwargs)
         else:

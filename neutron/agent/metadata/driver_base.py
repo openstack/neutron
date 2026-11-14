@@ -299,7 +299,7 @@ class MetadataDriverBase(metaclass=abc.ABCMeta):
                                              namespace=ns_name)
                 except Exception as exc:
                     # do not re-raise a delete failure, just log
-                    LOG.info('Address deletion failure: %s', str(exc))
+                    LOG.info('Address deletion failure: %s', exc)
 
                 # Do not use the address or interface when DAD fails
                 bind_address_v6 = bind_interface = None

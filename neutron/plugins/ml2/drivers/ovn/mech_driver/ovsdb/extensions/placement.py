@@ -94,10 +94,10 @@ def _send_deferred_batch(state):
     deferred_batch = state.deferred_sync()
     for deferred in deferred_batch:
         try:
-            LOG.debug('Placement client: %s', str(deferred))
+            LOG.debug('Placement client: %s', deferred)
             deferred.execute()
         except Exception:
-            LOG.error('Placement client call failed: %s', str(deferred))
+            LOG.error('Placement client call failed: %s', deferred)
 
 
 def dict_chassis_config(state):

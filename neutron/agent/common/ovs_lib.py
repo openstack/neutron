@@ -1187,7 +1187,7 @@ class OVSBridge(BaseOVS):
         try:
             self.ovsdb.db_destroy('QoS', qos_id).execute(check_error=True)
         except idlutils.RowNotFound:
-            LOG.info('OVS QoS %s was already deleted', str(qos_id))
+            LOG.info('OVS QoS %s was already deleted', qos_id)
 
     def _delete_queue(self, queue_id, qos_type=None):
         try:
