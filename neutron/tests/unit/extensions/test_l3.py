@@ -577,11 +577,12 @@ class L3NatTestCaseMixin:
                         project_id=project_id,
                         as_admin=as_admin,
                         **kwargs)
-                    yield floatingip
-
-                    if floatingip:
-                        self._delete('floatingips',
-                                     floatingip['floatingip']['id'])
+                    try:
+                        yield floatingip
+                    finally:
+                        if floatingip:
+                            self._delete('floatingips',
+                                         floatingip['floatingip']['id'])
 
     @contextlib.contextmanager
     def floatingip_no_assoc_with_public_sub(self, private_sub, fmt=None,
@@ -610,11 +611,12 @@ class L3NatTestCaseMixin:
                 public_sub['subnet']['network_id'],
                 as_admin=as_admin,
                 **kwargs)
-            yield floatingip, r
-
-            if floatingip:
-                self._delete('floatingips',
-                             floatingip['floatingip']['id'])
+            try:
+                yield floatingip, r
+            finally:
+                if floatingip:
+                    self._delete('floatingips',
+                                 floatingip['floatingip']['id'])
 
     @contextlib.contextmanager
     def floatingip_no_assoc(self, private_sub, fmt=None, flavor_id=None,

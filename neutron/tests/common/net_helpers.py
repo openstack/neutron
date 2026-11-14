@@ -145,10 +145,12 @@ def async_ping(namespace, ips, timeout=1, count=10):
         fs = [executor.submit(assert_async_ping, namespace, ip, count=count,
                               timeout=timeout)
               for ip in ips]
-        yield lambda: all(f.done() for f in fs)
-        futures.wait(fs)
-        for f in fs:
-            f.result()
+        try:
+            yield lambda: all(f.done() for f in fs)
+        finally:
+            futures.wait(fs)
+            for f in fs:
+                f.result()
 
 
 def assert_no_ping(src_namespace, dst_ip, timeout=1, count=1, device=None):

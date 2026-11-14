@@ -390,7 +390,7 @@ select = ["C90", "E", "F", "G", "LOG", "S", "UP", "W"]
 preview = true
 # TODO(haleyb): enable "RUF" in select above when all issues are addressed,
 # until then just enable here as they are fixed.
-extend-select = ["RUF065"]
+extend-select = ["RUF065", "RUF075"]
 ignore = [
     "S104",  # Possible binding to all interfaces
     "S404",  # `subprocess` module is possibly insecure

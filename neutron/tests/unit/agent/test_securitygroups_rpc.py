@@ -1262,8 +1262,10 @@ class SecurityGroupAgentRpcWithDeferredRefreshTestCase(
                                                      'fake_agid1'},
                                                 ]}
         self.firewall.ports[device] = fake_device
-        yield
-        del self.firewall.ports[device]
+        try:
+            yield
+        finally:
+            del self.firewall.ports[device]
 
     def test_security_groups_rule_updated(self):
         self.agent.security_groups_rule_updated(['fake_sgid1', 'fake_sgid3'])

@@ -223,11 +223,12 @@ class L3SchedulerBaseMixin:
             router['router']['id'],
             subnet['subnet']['network_id'])
 
-        yield router
-
-        self._remove_external_gateway_from_router(
-            router['router']['id'], subnet['subnet']['network_id'])
-        self._delete('routers', router['router']['id'])
+        try:
+            yield router
+        finally:
+            self._remove_external_gateway_from_router(
+                router['router']['id'], subnet['subnet']['network_id'])
+            self._delete('routers', router['router']['id'])
 
 
 class L3SchedulerTestBaseMixin:
