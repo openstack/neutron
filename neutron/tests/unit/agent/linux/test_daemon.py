@@ -53,7 +53,7 @@ class TestUnwatchLog(base.BaseTestCase):
 
     def test_unwatch_log(self):
         stream_handler = logging.StreamHandler()
-        logger = logging.Logger('fake')
+        logger = logging.getLogger('fake')
         logger.addHandler(stream_handler)
         logger.addHandler(handlers.WatchedFileHandler(self.temp_file))
 

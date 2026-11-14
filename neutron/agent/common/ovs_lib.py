@@ -1395,8 +1395,8 @@ class DeferredOVSBridge:
         if exc_type is None:
             self.apply_flows()
         else:
-            LOG.exception("OVS flows could not be applied on bridge %s",
-                          self.br.br_name)
+            LOG.error("OVS flows could not be applied on bridge %s",
+                      self.br.br_name)
 
 
 class _GetBridgeInterfacesOfportsByTypesCommand(ovs_cmd.ReadOnlyCommand):
