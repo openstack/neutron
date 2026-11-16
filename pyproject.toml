@@ -386,12 +386,26 @@ exclude = "(?x)(^neutron/tests/$)"
 line-length = 79
 
 [tool.ruff.lint]
-select = ["C90", "E", "F", "G", "LOG", "S", "UP", "W"]
+select = ["C90", "E", "F", "G", "LOG", "RUF", "S", "UP", "W"]
 preview = true
-# TODO(haleyb): enable "RUF" in select above when all issues are addressed,
-# until then just enable here as they are fixed.
-extend-select = ["RUF046", "RUF065", "RUF075"]
 ignore = [
+    "RUF005", # Consider iterable unpacking instead of concatenation
+    "RUF010", # Use explicit conversion flag in f-string
+    "RUF012", # Mutable default value for class attribute
+    "RUF015", # Prefer `next(iter(...))` over single element slice
+    "RUF019", # Unnecessary key check before dictionary access
+    "RUF021", # Parenthesize `a and b` expressions when chaining `and` and `or`
+    "RUF023", # `__slots__` is not sorted
+    "RUF031", # Avoid parentheses for tuples in subscripts
+    "RUF039", # First argument to `re` function should be a raw string
+    "RUF052", # Flags dummy variables (e.g., `_var`) that are actually used
+    "RUF059", # Unpacked variable is never used
+    "RUF067", # `__init__` module should only contain docstrings/re-exports
+    "RUF070", # Unnecessary assignment before `yield`
+    "RUF100", # Unused `noqa` directive
+    "RUF102", # Invalid rule code in `noqa` directive
+    "RUF105", # Use `ruff: ignore` comments instead of `noqa`
+    "RUF201", # Rule codes used as selectors in configuration files
     "S104",  # Possible binding to all interfaces
     "S404",  # `subprocess` module is possibly insecure
     "UP031", # Use format specifiers instead of percent format
