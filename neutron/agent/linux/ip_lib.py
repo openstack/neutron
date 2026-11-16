@@ -173,8 +173,9 @@ class IPWrapper(SubProcessBase):
             return retval
 
         for name in devices:
-            if (exclude_loopback and name == LOOPBACK_DEVNAME or
-                    exclude_fb_tun_devices and name in FB_TUNNEL_DEVICE_NAMES):
+            if ((exclude_loopback and name == LOOPBACK_DEVNAME) or
+                    (exclude_fb_tun_devices and
+                     name in FB_TUNNEL_DEVICE_NAMES)):
                 continue
             retval.append(IPDevice(name, namespace=self.namespace))
         return retval

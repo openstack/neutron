@@ -69,8 +69,8 @@ class DNSDomainKeywordsTestCase(
         if dns_domain_port:
             port_kwargs[dns_apidef.DNSDOMAIN] = (
                 test_dns_integration.PORTDNSDOMAIN)
-            port_kwargs['arg_list'] = (port_kwargs.get('arg_list', ()) +
-                                       (dns_apidef.DNSDOMAIN,))
+            port_kwargs['arg_list'] = (
+                (*port_kwargs.get('arg_list', ()), dns_apidef.DNSDOMAIN))
         res = self._create_port('json', network['network']['id'],
                                 set_context=True, project_id=PROJECT_ID,
                                 **port_kwargs)

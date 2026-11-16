@@ -3568,8 +3568,8 @@ class TestBasicRouterOperations(BasicRouterOperationsFramework):
                                '-m connmark ! --mark 0x0/0xffff0000 '
                                '-j CONNMARK --restore-mark '
                                '--nfmask 0xffff0000 --ctmask 0xffff0000')]
-        v4_mangle_calls = (v6_mangle_calls +
-                           [mock.call.add_chain('floatingip'),
+        v4_mangle_calls = ([*v6_mangle_calls,
+                            mock.call.add_chain('floatingip'),
                             mock.call.add_chain('float-snat'),
                             mock.call.add_rule('PREROUTING', '-j $floatingip'),
                             mock.call.add_rule(

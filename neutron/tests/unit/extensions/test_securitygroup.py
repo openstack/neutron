@@ -74,7 +74,8 @@ RULES_TEMPLATE_FOR_CUSTOM_SG = [
         'used_in_non_default_sg': True
     }
 ]
-RULES_TEMPLATE_FOR_DEFAULT_SG = RULES_TEMPLATE_FOR_CUSTOM_SG + [
+RULES_TEMPLATE_FOR_DEFAULT_SG = [
+    *RULES_TEMPLATE_FOR_CUSTOM_SG,
     {
         'direction': 'ingress',
         'ethertype': const.IPv4,

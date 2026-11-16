@@ -298,7 +298,7 @@ class TestFloatingIPTcCommandBase(base.BaseTestCase):
                   'mtu', '64kb', 'drop', 'flowid', ':1']
         args = protocol + prio + match + police
         cmd = ['tc', 'filter', 'add', 'dev', FLOATING_IP_DEVICE_NAME,
-               'parent', INGRESS_QSIC_ID] + args
+            'parent', INGRESS_QSIC_ID, *args]
 
         self.tc._add_filter(INGRESS_QSIC_ID,
                             constants.INGRESS_DIRECTION,
@@ -410,7 +410,7 @@ class TestFloatingIPTcCommand(base.BaseTestCase):
                     self.execute.assert_called_once_with(
                         ['ip', 'netns', 'exec', FLOATING_IP_ROUTER_NAMESPACE,
                          'tc', 'filter', 'add', 'dev', FLOATING_IP_DEVICE_NAME,
-                         'parent', INGRESS_QSIC_ID] + args,
+                         'parent', INGRESS_QSIC_ID, *args],
                         run_as_root=True,
                         check_exit_code=True,
                         log_fail_as_error=True,

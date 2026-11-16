@@ -1340,8 +1340,8 @@ class L3_NAT_with_dvr_db_mixin(_DVRAgentInterfaceMixin,
                                l3_db.L3_NAT_db_mixin):
     """Mixin class to enable DVR support."""
     router_device_owners = (
-        l3_db.L3_NAT_db_mixin.router_device_owners +
-        (const.DEVICE_OWNER_DVR_INTERFACE,
+        (*l3_db.L3_NAT_db_mixin.router_device_owners,
+         const.DEVICE_OWNER_DVR_INTERFACE,
          const.DEVICE_OWNER_ROUTER_SNAT,
          const.DEVICE_OWNER_AGENT_GW))
 

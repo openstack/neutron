@@ -123,9 +123,9 @@ def _calc_burst(rate, buffer):
     """
     # NOTE(ralonsoh): this function is based in
     # pyroute2.netlink.rtnl.tcmsg.common.calc_xmittime
-    return int(math.ceil(
+    return math.ceil(
         float(buffer * rate) /
-        (rtnl_common.TIME_UNITS_PER_SEC * rtnl_common.tick_in_usec)))
+        (rtnl_common.TIME_UNITS_PER_SEC * rtnl_common.tick_in_usec))
 
 
 def _calc_min_rate(burst):
@@ -150,9 +150,9 @@ def _calc_latency_ms(limit, burst, rate):
     :param rate: (int) maximum bandwidth in kbytes per second
     :return: (int) latency, in ms
     """
-    return int(math.ceil(
+    return math.ceil(
         float((limit - burst) * rtnl_common.TIME_UNITS_PER_SEC) /
-        (rate * 1000)))
+        (rate * 1000))
 
 
 def _handle_from_hex_to_string(handle):

@@ -3776,8 +3776,8 @@ class TestOvsDvrNeutronAgent:
                     dvr_mac=port.dvr_mac,
                     gateway_mac=port.vif_mac,
                     rtr_port=port.ofport,
-                    vlan_tag=lvid)
-            ] + resp
+                    vlan_tag=lvid),
+                *resp]
         return resp
 
     @staticmethod
@@ -3809,13 +3809,12 @@ class TestOvsDvrNeutronAgent:
                     vlan_tag=lvid,
                     gateway_mac=port.vif_mac),
             ]
-        return ipvx_calls + [
+        return [
+            *ipvx_calls,
             mock.call.install_dvr_process(
                 vlan_tag=lvid,
                 dvr_mac_address=self.agent.dvr_agent.dvr_mac_address,
-                vif_mac=port.vif_mac,
-            ),
-        ]
+                vif_mac=port.vif_mac)]
 
     def _test_port_bound_for_dvr_on_physical_network(
             self, device_owner, network_type, ip_version=n_const.IP_VERSION_4):
@@ -3876,21 +3875,19 @@ class TestOvsDvrNeutronAgent:
                     port=phy_ofp,
                     lvid=lvid,
                     segmentation_id=segmentation_id,
-                    distributed=True,
-                ),
-            ] + self._expected_install_dvr_process(
-                port=self._port,
-                lvid=lvid,
-                ip_version=ip_version,
-                gateway_ip=self._fixed_ips[0]['ip_address'])
+                    distributed=True),
+                *self._expected_install_dvr_process(
+                    port=self._port,
+                    lvid=lvid,
+                    ip_version=ip_version,
+                    gateway_ip=self._fixed_ips[0]['ip_address'])]
             expected_on_int_br = [
                 mock.call.provision_local_vlan(
                     port=int_ofp,
                     lvid=lvid,
-                    segmentation_id=segmentation_id,
-                ),
-            ] + self._expected_port_bound(self._port, lvid,
-                                          network_type=network_type)
+                    segmentation_id=segmentation_id),
+                *self._expected_port_bound(
+                    self._port, lvid, network_type=network_type)]
             if ip_version == n_const.IP_VERSION_4:
                 expected_on_int_br += [
                     mock.call.change_arp_destination_mac(
@@ -3913,11 +3910,10 @@ class TestOvsDvrNeutronAgent:
                     gateway_mac=gateway_mac,
                     dst_mac=self._compute_port.vif_mac,
                     dst_port=self._compute_port.ofport,
-                    vlan_tag=segmentation_id,
-                ),
-            ] + self._expected_port_bound(self._compute_port, lvid,
-                                          is_dvr=False,
-                                          network_type=network_type)
+                    vlan_tag=segmentation_id),
+                *self._expected_port_bound(
+                    self._compute_port, lvid, is_dvr=False,
+                    network_type=network_type)]
             int_br.assert_has_calls(expected_on_int_br)
             tun_br.assert_not_called()
             phys_br.assert_not_called()
@@ -4007,11 +4003,11 @@ class TestOvsDvrNeutronAgent:
                     segmentation_id=segmentation_id,
                     lvid=lvid,
                     distributed=True),
-            ] + self._expected_install_dvr_process(
-                port=self._port,
-                lvid=lvid,
-                ip_version=ip_version,
-                gateway_ip=gateway_ip)
+                *self._expected_install_dvr_process(
+                    port=self._port,
+                    lvid=lvid,
+                    ip_version=ip_version,
+                    gateway_ip=gateway_ip)]
             int_br.assert_has_calls(expected_on_int_br, any_order=True)
             tun_br.assert_has_calls(expected_on_tun_br)
             phys_br.assert_not_called()
@@ -4111,9 +4107,8 @@ class TestOvsDvrNeutronAgent:
                 gateway_mac='aa:bb:cc:11:22:33',
                 dst_mac=self._port.vif_mac,
                 dst_port=self._port.ofport,
-                vlan_tag=lvid,
-            ),
-        ] + self._expected_port_bound(self._port, lvid, is_dvr=False)
+                vlan_tag=lvid),
+            *self._expected_port_bound(self._port, lvid, is_dvr=False)]
         int_br.assert_has_calls(expected_on_int_br)
         expected_on_tun_br = [
             mock.call.provision_local_vlan(
@@ -4163,16 +4158,14 @@ class TestOvsDvrNeutronAgent:
             mock.call.delete_dvr_to_src_mac(
                 network_type='vxlan',
                 dst_mac=self._port.vif_mac,
-                vlan_tag=lvid,
-            ),
+                vlan_tag=lvid),
             mock.call.install_dvr_to_src_mac(
                 network_type='vxlan',
                 gateway_mac='aa:bb:cc:11:22:33',
                 dst_mac=self._port.vif_mac,
                 dst_port=self._port.ofport,
-                vlan_tag=lvid,
-            ),
-        ] + self._expected_port_bound(self._port, lvid, is_dvr=False)
+                vlan_tag=lvid),
+            *self._expected_port_bound(self._port, lvid, is_dvr=False)]
         int_br.assert_has_calls(expected_on_int_br)
         # a local vlan was already provisioned so there should be no new
         # calls to tunbr
@@ -4457,13 +4450,14 @@ class TestOvsDvrNeutronAgent:
                 expected_on_tun_br = [
                     mock.call.provision_local_vlan(
                         network_type='vxlan',
-                        lvid=lvid, segmentation_id=self._segmentation_id,
+                        lvid=lvid,
+                        segmentation_id=self._segmentation_id,
                         distributed=True),
-                ] + self._expected_install_dvr_process(
-                    port=self._port,
-                    lvid=lvid,
-                    ip_version=ip_version,
-                    gateway_ip=gateway_ip)
+                    *self._expected_install_dvr_process(
+                        port=self._port,
+                        lvid=lvid,
+                        ip_version=ip_version,
+                        gateway_ip=gateway_ip)]
                 tun_br.assert_has_calls(expected_on_tun_br)
 
         int_br.reset_mock()
@@ -4596,11 +4590,11 @@ class TestOvsDvrNeutronAgent:
                     segmentation_id=self._segmentation_id,
                     lvid=lvid,
                     distributed=True),
-            ] + self._expected_install_dvr_process(
-                port=self._port,
-                lvid=lvid,
-                ip_version=ip_version,
-                gateway_ip=gateway_ip)
+                *self._expected_install_dvr_process(
+                    port=self._port,
+                    lvid=lvid,
+                    ip_version=ip_version,
+                    gateway_ip=gateway_ip)]
             tun_br.assert_has_calls(expected_on_tun_br)
             int_br.reset_mock()
             tun_br.reset_mock()
@@ -4610,15 +4604,14 @@ class TestOvsDvrNeutronAgent:
                                   self._compute_fixed_ips,
                                   device_owner, False)
             int_br.assert_has_calls(
-                [
-                    mock.call.install_dvr_to_src_mac(
-                        network_type='vxlan',
-                        gateway_mac='aa:bb:cc:11:22:33',
-                        dst_mac=self._compute_port.vif_mac,
-                        dst_port=self._compute_port.ofport,
-                        vlan_tag=lvid,
-                    ),
-                ] + self._expected_port_bound(self._compute_port, lvid, False))
+                [mock.call.install_dvr_to_src_mac(
+                    network_type='vxlan',
+                    gateway_mac='aa:bb:cc:11:22:33',
+                    dst_mac=self._compute_port.vif_mac,
+                    dst_port=self._compute_port.ofport,
+                    vlan_tag=lvid),
+                 *self._expected_port_bound(
+                     self._compute_port, lvid, False)])
             tun_br.assert_not_called()
 
         int_br.reset_mock()
@@ -4721,9 +4714,8 @@ class TestOvsDvrNeutronAgent:
                     gateway_mac=gateway_mac,
                     dst_mac=self._port.vif_mac,
                     dst_port=self._port.ofport,
-                    vlan_tag=lvid,
-                ),
-            ] + self._expected_port_bound(self._port, lvid, is_dvr=False)
+                    vlan_tag=lvid),
+                *self._expected_port_bound(self._port, lvid, is_dvr=False)]
             int_br.assert_has_calls(expected_on_int_br)
             expected_on_tun_br = [
                 mock.call.provision_local_vlan(

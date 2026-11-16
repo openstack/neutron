@@ -1436,8 +1436,8 @@ class OVSFirewallDriver(firewall.FirewallDriver):
         # "ICMPV6_ALLOWED_INGRESS_TYPES" because of a bug in the iptables
         # firewall. This rule was added in "_add_ingress_ra_rule". However,
         # the OVS firewall does not use port["security_group_rules"].
-        for icmp_type in (firewall.ICMPV6_ALLOWED_INGRESS_TYPES +
-                          (lib_const.ICMPV6_TYPE_RA, )):
+        for icmp_type in (*firewall.ICMPV6_ALLOWED_INGRESS_TYPES,
+                          lib_const.ICMPV6_TYPE_RA):
             self._add_flow(
                 table=ovs_consts.BASE_INGRESS_TABLE,
                 priority=100,

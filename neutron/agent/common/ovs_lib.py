@@ -437,9 +437,8 @@ class OVSBridge(BaseOVS):
         self.ovsdb.del_port(port_name, self.br_name).execute()
 
     def run_ofctl(self, cmd, args, process_input=None):
-        full_args = ["ovs-ofctl", cmd,
-                     "-O", self._highest_protocol_needed,
-                     self.br_name] + args
+        full_args = ["ovs-ofctl", cmd, "-O",
+            self._highest_protocol_needed, self.br_name, *args]
         # TODO(kevinbenton): This error handling is really brittle and only
         # detects one specific type of failure. The callers of this need to
         # be refactored to expect errors so we can re-raise and they can

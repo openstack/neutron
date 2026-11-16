@@ -270,7 +270,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'port_range_max': 23, 'security_group_id': sg1_id,
                          'port_range_min': 23,
                          'source_ip_prefix': fake_prefix},
-                        ] + ingress_address_assignment_rules(ports_rest1)
+                        *ingress_address_assignment_rules(ports_rest1)]
             self.assertEqual(port_rpc['security_group_rules'],
                              expected)
             self._delete('ports', port_id1)
@@ -412,7 +412,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'port_range_max': 23, 'security_group_id': sg_id,
                          'port_range_min': 23,
                          'source_ip_prefix': fake_prefix},
-                        ] + ingress_address_assignment_rules(port)
+                        *ingress_address_assignment_rules(port)]
             expected = tools.UnorderedList(expected)
             self.assertEqual(expected,
                              port_rpc['security_group_rules'])
@@ -468,7 +468,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'port_range_max': 23, 'security_group_id': sg1_id,
                          'port_range_min': 23,
                          'dest_ip_prefix': fake_prefix},
-                        ] + ingress_address_assignment_rules(ports_rest1)
+                        *ingress_address_assignment_rules(ports_rest1)]
             self.assertEqual(port_rpc['security_group_rules'],
                              expected)
             self._delete('ports', port_id1)
@@ -525,7 +525,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'port_range_max': 25, 'port_range_min': 24,
                          'remote_group_id': sg2_id,
                          'security_group_id': sg1_id},
-                        ] + ingress_address_assignment_rules(ports_rest1)
+                        *ingress_address_assignment_rules(ports_rest1)]
             self.assertEqual(expected,
                              port_rpc['security_group_rules'])
             self._delete('ports', port_id1)
@@ -676,7 +676,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'security_group_id': sg1_id,
                          'port_range_min': 23,
                          'source_ip_prefix': fake_prefix},
-                        ] + ingress_address_assignment_rules(ports_rest1)
+                        *ingress_address_assignment_rules(ports_rest1)]
             self.assertEqual(port_rpc['security_group_rules'],
                              expected)
             self._delete('ports', port_id1)
@@ -802,7 +802,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'security_group_id': sg1_id,
                          'port_range_min': 23,
                          'dest_ip_prefix': fake_prefix},
-                        ] + ingress_address_assignment_rules(ports_rest1)
+                        *ingress_address_assignment_rules(ports_rest1)]
             self.assertEqual(port_rpc['security_group_rules'],
                              expected)
             self._delete('ports', port_id1)
@@ -863,7 +863,7 @@ class SGServerRpcCallBackTestCase(test_sg.SecurityGroupDBTestCase):
                          'port_range_max': 25, 'port_range_min': 24,
                          'remote_group_id': sg2_id,
                          'security_group_id': sg1_id},
-                        ] + ingress_address_assignment_rules(ports_rest1)
+                        *ingress_address_assignment_rules(ports_rest1)]
             self.assertEqual(expected,
                              port_rpc['security_group_rules'])
             self._delete('ports', port_id1)

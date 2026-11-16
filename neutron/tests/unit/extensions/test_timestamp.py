@@ -222,7 +222,8 @@ class TimeStampChangedsinceTestCase(test_db_base_plugin_v2.
                 req = self.new_list_request('%ss' % resource, self.fmt,
                                             'changed_since=%s' % changed_since)
                 res = self.deserialize(self.fmt, req.get_response(self.api))
-                self.assertEqual(list(res.values())[0]['type'], 'InvalidInput')
+                self.assertEqual(next(iter(res.values()))
+                                 ['type'], 'InvalidInput')
 
     def test_timestamp_fields_ignored_in_update(self):
         ctx = context.get_admin_context()

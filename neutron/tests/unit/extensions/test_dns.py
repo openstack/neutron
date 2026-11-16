@@ -357,10 +357,10 @@ class DnsExtensionTestCase(test_plugin.Ml2PluginV2TestCase):
 
     def test_create_port_multiple_v4_v6_subnets_bad_pqdn_and_dns_domain(self):
         cfg.CONF.set_override('dns_domain', 'example.com')
-        num_labels = int(
-            math.floor(db_const.FQDN_FIELD_SIZE / constants.DNS_LABEL_MAX_LEN))
-        filler_len = int(
-            math.floor(db_const.FQDN_FIELD_SIZE % constants.DNS_LABEL_MAX_LEN))
+        num_labels = math.floor(
+            db_const.FQDN_FIELD_SIZE / constants.DNS_LABEL_MAX_LEN)
+        filler_len = math.floor(db_const.FQDN_FIELD_SIZE %
+                                constants.DNS_LABEL_MAX_LEN)
         dns_name = (('a' * (constants.DNS_LABEL_MAX_LEN - 1) + '.') *
                     num_labels + 'a' * filler_len)
         res = self._test_create_port_with_multiple_ipv4_and_ipv6_subnets(
@@ -435,10 +435,10 @@ class DnsExtensionTestCase(test_plugin.Ml2PluginV2TestCase):
         return res
 
     def test_api_extension_validation_with_bad_dns_names(self):
-        num_labels = int(
-            math.floor(db_const.FQDN_FIELD_SIZE / constants.DNS_LABEL_MAX_LEN))
-        filler_len = int(
-            math.floor(db_const.FQDN_FIELD_SIZE % constants.DNS_LABEL_MAX_LEN))
+        num_labels = math.floor(
+            db_const.FQDN_FIELD_SIZE / constants.DNS_LABEL_MAX_LEN)
+        filler_len = math.floor(db_const.FQDN_FIELD_SIZE %
+                                constants.DNS_LABEL_MAX_LEN)
         dns_names = [555, '\f\n\r', '.', '-vm01', '_vm01', 'vm01-',
                      '-vm01.test1', 'vm01.-test1', 'vm01._test1',
                      'vm01.test1-', 'vm01.te$t1', 'vm0#1.test1.',
@@ -470,12 +470,12 @@ class DnsExtensionTestCase(test_plugin.Ml2PluginV2TestCase):
     def test_api_extension_validation_with_good_dns_names(self):
         cfg.CONF.set_override('dns_domain', 'example.com')
         higher_labels_len = len('example.com.')
-        num_labels = int(
-            math.floor((db_const.FQDN_FIELD_SIZE - higher_labels_len) /
-                       constants.DNS_LABEL_MAX_LEN))
-        filler_len = int(
-            math.floor((db_const.FQDN_FIELD_SIZE - higher_labels_len) %
-                       constants.DNS_LABEL_MAX_LEN))
+        num_labels = math.floor(
+            (db_const.FQDN_FIELD_SIZE - higher_labels_len) /
+            constants.DNS_LABEL_MAX_LEN)
+        filler_len = math.floor(
+            (db_const.FQDN_FIELD_SIZE - higher_labels_len) %
+            constants.DNS_LABEL_MAX_LEN)
         dns_names = ['', 'www.1000.com', 'vM01', 'vm01.example.com.',
                      '8vm01', 'vm-01.example.com.', 'vm01.test',
                      'vm01.test.example.com.', 'vm01.test-100',
