@@ -476,6 +476,42 @@ class TestRouter(base.TestOVNFunctionalBase):
         self.assertEqual(gw_chassis,
                          sorted(hc.chassis_name for hc in hcg.ha_chassis))
 
+    @ddt.data([], ['az1'])
+    def test_router_tunnelled_gw_and_gateway_chassis_with_azs(self, az_hints):
+        # "chassis1" and "chassis2" do not belong to any AZ; add two more
+        # gateway chassis belonging to the AZ "az1".
+        az_chassis = []
+        for hostname in ('ovs-host3', 'ovs-host4'):
+            ch_event = ovn_test_utils.WaitForChassisCreate(hostname)
+            self.sb_api.idl.notify_handler.watch_event(ch_event)
+            az_chassis.append(self.add_fake_chassis(
+                hostname, enable_chassis_as_gw=True, azs=['az1']))
+            self.assertTrue(ch_event.wait())
+
+        ext1 = self._create_ext_network(
+            'ext1', 'geneve', None, None, "10.0.0.1", "10.0.0.0/24")
+        gw_info = {'network_id': ext1['network']['id']}
+        router = self._create_router('router1', gw_info=gw_info,
+                                     az_hints=az_hints)
+
+        # A router without AZ hints can be hosted on any gateway chassis.
+        expected_chassis = list(az_chassis)
+        if not az_hints:
+            expected_chassis += [self.chassis1, self.chassis2]
+        self.assertCountEqual(expected_chassis,
+                              self._get_router_chassis_priorities(router))
+
+        # The unified "HA_Chassis_Group" of a network without AZ hints
+        # connected to the router has the same chassis as the router one.
+        network_id = self._make_network(self.fmt, 'int1',
+                                        True)['network']['id']
+        self.l3_plugin._ovn_client.link_network_ha_chassis_group(
+            self.context, network_id, router['id'])
+        hcg = self.nb_api.lookup('HA_Chassis_Group',
+                                 ovn_utils.ovn_name(network_id))
+        self.assertCountEqual(expected_chassis,
+                              [hc.chassis_name for hc in hcg.ha_chassis])
+
     def test_link_network_ha_chassis_group_gateway_chassis_still_syncs(self):
         # Sanity check: when the router's external gateway *does* have an
         # "HA_Chassis_Group" populated (VLAN/FLAT),

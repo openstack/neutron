@@ -60,10 +60,18 @@ class ChassisEvent(row_event.RowEvent):
         self.l3_plugin = directory.get_plugin(constants.L3)
         super().__init__(self.events, self.table, None)
 
-    def _get_ha_chassis_groups_within_azs(self, az_hints):
+    def _get_ha_chassis_groups_within_azs(self, az_hints,
+                                          include_routers_without_azs=True):
         """Find all HA Chassis groups that are within the given AZs.
 
+        A router HA Chassis Group without AZ hints can be hosted on any
+        gateway chassis, regardless of the chassis AZs (see
+        ``utils.filter_candidates_for_ha_chassis_group``).
+
         :param az_hints: A list of availability zones hints
+        :param include_routers_without_azs: if True, the router HA Chassis
+               Groups without AZ hints are always returned; if False, they
+               are never returned
         :returns: A set with the HA Chassis Groups objects
         """
         ha_chassis_list = []
@@ -84,6 +92,10 @@ class ChassisEvent(row_event.RowEvent):
             # the list that is returned because of split()
             azs = set(utils.get_az_hints_from_external_ids(
                 hcg.external_ids))
+            if router_id and not azs:
+                if include_routers_without_azs:
+                    ha_chassis_list.append(hcg)
+                continue
             # Find which Ha Chassis Group that is included in the
             # Availability Zone hints
             if az_hints.intersection(azs):
@@ -100,6 +112,35 @@ class ChassisEvent(row_event.RowEvent):
             (ch.priority for ch in ha_chassis_group.ha_chassis),
             default=ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY)
         return min_priority - 1
+
+    def _get_priority_for_new_chassis(self, ha_chassis_group):
+        """Return the priority for a new ``HA_Chassis``, ``None`` if none.
+
+        A ``None`` means the Chassis cannot be added to this HA Chassis
+        Group, either because the group is already full or because the next
+        priority would be lower than
+        ``HA_CHASSIS_GROUP_LOWEST_PRIORITY``. The ``HA_Chassis.priority``
+        column only accepts values in the [0, 32767] range, so a lower
+        value would make the whole transaction fail and would roll back the
+        update of any other HA Chassis Group in the same event.
+
+        Router ``HA_Chassis_Group`` created by the OVN L3 scheduler use the
+        priorities ``1..MAX_GW_CHASSIS`` (see ``utils.get_chassis_priority``),
+        so they reach the lowest priority before the tunnelled routers,
+        which start at ``HA_CHASSIS_GROUP_HIGHEST_PRIORITY``.
+        """
+        if (len(ha_chassis_group.ha_chassis) >=
+                ovn_const.MAX_CHASSIS_IN_HA_GROUP):
+            LOG.debug('HA Chassis Group %s is full; not adding more '
+                      'Chassis', ha_chassis_group.name)
+            return None
+
+        priority = self._get_min_priority_in_hcg(ha_chassis_group)
+        if priority < ovn_const.HA_CHASSIS_GROUP_LOWEST_PRIORITY:
+            LOG.warning('HA Chassis Group %s has no priority available; '
+                        'not adding more Chassis', ha_chassis_group.name)
+            return None
+        return priority
 
     def handle_ha_chassis_group_changes(self, event, row, old):
         """Handle HA Chassis Group changes.
@@ -122,20 +163,24 @@ class ChassisEvent(row_event.RowEvent):
                 if azs == old_azs:
                     return
                 # Find out the HA Chassis Groups that were affected by
-                # the update (to add and/or remove the updated Chassis)
+                # the update (to add and/or remove the updated Chassis).
+                # The router HA Chassis Groups without AZ hints are not
+                # affected by a gateway chassis AZ change.
                 ha_ch_add = self._get_ha_chassis_groups_within_azs(
-                    azs - old_azs)
+                    azs - old_azs, include_routers_without_azs=False)
                 ha_ch_del = self._get_ha_chassis_groups_within_azs(
-                    old_azs - azs)
+                    old_azs - azs, include_routers_without_azs=False)
                 with self.driver.nb_ovn.transaction(check_error=True) as txn:
                     # Skip any chassis that are already members of the group.
                     for hcg in (hcg for hcg in ha_ch_add if
                                 not any(chassis.chassis_name == row.name
                                         for chassis in hcg.ha_chassis)):
-                        min_priority = self._get_min_priority_in_hcg(hcg)
+                        priority = self._get_priority_for_new_chassis(hcg)
+                        if priority is None:
+                            continue
                         txn.add(
                             self.driver.nb_ovn.ha_chassis_group_add_chassis(
-                                hcg.name, row.name, priority=min_priority))
+                                hcg.name, row.name, priority=priority))
                     for hcg in ha_ch_del:
                         txn.add(
                             self.driver.nb_ovn.ha_chassis_group_del_chassis(
@@ -155,9 +200,11 @@ class ChassisEvent(row_event.RowEvent):
                 for hcg in (hcg for hcg in ha_chassis_list if
                             not any(chassis.chassis_name == row.name
                                     for chassis in hcg.ha_chassis)):
-                    min_priority = self._get_min_priority_in_hcg(hcg)
+                    priority = self._get_priority_for_new_chassis(hcg)
+                    if priority is None:
+                        continue
                     txn.add(self.driver.nb_ovn.ha_chassis_group_add_chassis(
-                        hcg.name, row.name, priority=min_priority))
+                        hcg.name, row.name, priority=priority))
 
         elif event == self.ROW_DELETE:
             ha_chassis_list = self._get_ha_chassis_groups_within_azs(azs)

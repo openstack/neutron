@@ -122,14 +122,20 @@ class OvnDriver(base.L3ServiceProvider,
 
     @staticmethod
     def _validate_tunnelled_gw_candidates(ovn_client, router_id, az_hints):
-        """Reject the AZ hints that would empty the router HA_Chassis_Group.
+        """Reject AZ hints that would leave the router HA_Chassis_Group empty.
 
-        The candidates are filtered as in ``sync_ha_chassis_group_router``,
-        that removes all the HA_Chassis if there are no candidates.
+        Uses the same rules as ``sync_ha_chassis_group_router`` via
+        ``filter_candidates_for_ha_chassis_group``.
         """
         chassis_list = ovn_client._sb_idl.get_gateway_chassis_from_cms_options(
             name_only=False)
-        if not utils.get_ha_chassis_group_candidates(chassis_list, az_hints):
+        hcg_info = utils.HAChassisGroupInfo(
+            group_name=utils.ovn_name(router_id),
+            chassis_list=chassis_list,
+            az_hints=az_hints,
+            ignore_chassis=set(),
+            external_ids={ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: router_id})
+        if not utils.filter_candidates_for_ha_chassis_group(hcg_info):
             raise ovn_exc.NoTunnelledGatewayChassisCandidates(
                 router_id=router_id, az_hints=', '.join(az_hints) or 'none')
 

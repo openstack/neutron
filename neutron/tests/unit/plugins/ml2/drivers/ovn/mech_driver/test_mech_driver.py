@@ -3139,12 +3139,14 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
         self.assertEqual(set(), hcg_info.ignore_chassis)
 
     def _build_hcg_info(self, with_az=False, with_ignore_chassis=False,
-                        network_id=None, num_chassis=4):
+                        network_id=None, num_chassis=4, with_az_hints=True,
+                        router_id=None):
         assert num_chassis >= 4
         az_hints = []
         chassis_list = []
         if with_az:
-            az_hints = ['az0', 'az1']
+            if with_az_hints:
+                az_hints = ['az0', 'az1']
             chassis_list.append(fakes.FakeChassis.create(
                 attrs={'name': 'ch0'}, az_list=['az0', 'az1']))
             chassis_list.append(fakes.FakeChassis.create(
@@ -3167,38 +3169,88 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
                               chassis_list[2].name}
         group_name = (ovn_utils.ovn_name(network_id) if network_id else
                       'fake-hcg-name')
+        external_ids = ({ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: router_id} if
+                        router_id else {})
 
         return ovn_utils.HAChassisGroupInfo(
             group_name=group_name, chassis_list=chassis_list,
-            az_hints=az_hints, ignore_chassis=ignore_chassis, external_ids={})
+            az_hints=az_hints, ignore_chassis=ignore_chassis,
+            external_ids=external_ids)
 
-    def test__filter_candidates_for_ha_chassis_group(self):
+    def test_filter_candidates_for_ha_chassis_group(self):
         fake_hcg_info = self._build_hcg_info()
-        candidates = ovn_utils._filter_candidates_for_ha_chassis_group(
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
             fake_hcg_info)
         self.assertEqual(['ch0', 'ch1', 'ch2', 'ch3'], sorted(candidates))
 
-    def test__filter_candidates_for_ha_chassis_group_with_az(self):
+    def test_filter_candidates_for_ha_chassis_group_with_az(self):
         fake_hcg_info = self._build_hcg_info(with_az=True)
-        candidates = ovn_utils._filter_candidates_for_ha_chassis_group(
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
             fake_hcg_info)
         self.assertEqual(['ch0', 'ch2', 'ch3'], sorted(candidates))
 
-    def test__filter_candidates_for_ha_chassis_group_with_ignore_chassis(self):
+    def test_filter_candidates_for_ha_chassis_group_with_ignore_chassis(self):
         fake_hcg_info = self._build_hcg_info(with_ignore_chassis=True)
-        candidates = ovn_utils._filter_candidates_for_ha_chassis_group(
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
             fake_hcg_info)
         self.assertEqual(['ch0', 'ch3'], sorted(candidates))
 
-    def test__filter_candidates_for_ha_chassis_group_az_and_ignore(self):
+    def test_filter_candidates_for_ha_chassis_group_az_and_ignore(self):
         fake_hcg_info = self._build_hcg_info(with_az=True,
                                              with_ignore_chassis=True)
-        candidates = ovn_utils._filter_candidates_for_ha_chassis_group(
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
             fake_hcg_info)
         self.assertEqual(['ch0', 'ch3'], sorted(candidates))
 
+    def test_filter_candidates_for_ha_chassis_group_no_az_hints(self):
+        # Chassis "ch0" to "ch3" belong to an AZ; "ch4" and "ch5" do not.
+        fake_hcg_info = self._build_hcg_info(
+            with_az=True, with_az_hints=False, num_chassis=6)
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
+            fake_hcg_info)
+        self.assertEqual(['ch4', 'ch5'], sorted(candidates))
+
+    def test_filter_candidates_for_ha_chassis_group_router_no_az_hints(
+            self):
+        fake_hcg_info = self._build_hcg_info(
+            with_az=True, with_az_hints=False, num_chassis=6,
+            router_id='fake-router-id')
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
+            fake_hcg_info)
+        self.assertEqual(['ch0', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5'],
+                         sorted(candidates))
+
+    def test_filter_candidates_for_ha_chassis_group_router_az_hints(self):
+        fake_hcg_info = self._build_hcg_info(
+            with_az=True, num_chassis=6, router_id='fake-router-id')
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
+            fake_hcg_info)
+        self.assertEqual(['ch0', 'ch2', 'ch3'], sorted(candidates))
+
+    def test_filter_candidates_for_ha_chassis_group_router_no_az_ignore(
+            self):
+        fake_hcg_info = self._build_hcg_info(
+            with_az=True, with_az_hints=False, with_ignore_chassis=True,
+            num_chassis=6, router_id='fake-router-id')
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
+            fake_hcg_info)
+        self.assertEqual(['ch0', 'ch3', 'ch4', 'ch5'], sorted(candidates))
+
+    def test_filter_candidates_for_ha_chassis_group_unified_network(
+            self):
+        # A unified network HA Chassis Group linked to a router is tagged
+        # with both the network and the router IDs; it follows the router
+        # and accepts any gateway chassis when there are no AZ hints.
+        fake_hcg_info = self._build_hcg_info(
+            with_az=True, with_az_hints=False, num_chassis=6, network_id='n',
+            router_id='fake-router-id')
+        candidates = ovn_utils.filter_candidates_for_ha_chassis_group(
+            fake_hcg_info)
+        self.assertEqual(['ch0', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5'],
+                         sorted(candidates))
+
     @mock.patch.object(ml2_plugin.Ml2Plugin, 'get_network', return_value={})
-    @mock.patch.object(ovn_utils, '_filter_candidates_for_ha_chassis_group')
+    @mock.patch.object(ovn_utils, 'filter_candidates_for_ha_chassis_group')
     def test_sync_ha_chassis_group_network(self, mock_candidates, *args):
         self.nb_ovn.lookup.return_value = None
         fake_txn = mock.Mock()

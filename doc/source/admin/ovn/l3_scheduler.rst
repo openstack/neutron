@@ -140,6 +140,12 @@ in consideration. If a router has any AZ defined, the schedulers will select
 only those chassis located in the AZs. If no chassis meets this condition, the
 ``Logical_Router_Port`` won't be assigned to any chassis and won't be bound.
 
+If the router has no AZ defined, and the ``default_availability_zones``
+parameter is not set, the schedulers can select any available gateway chassis,
+regardless of the AZs the ``Chassis`` belong to. Similarly, the router
+``HA_Chassis_Group`` will include any gateway chassis and won't be modified
+when the ``Chassis`` AZs change.
+
 Once the list of candidate ``Chassis`` (depending on the scheduler selected)
 is created, this list is reordered to prioritize these ``Chassis`` from
 different AZs. That will spread the allocation choices to all AZs; if the
