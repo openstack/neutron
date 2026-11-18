@@ -1,0 +1,51 @@
+# The Octavia devstack plugin builds the amphora image with
+# diskimage-builder on the controller unless $OCTAVIA_AMP_IMAGE_FILE already
+# exists.  The resolute build hosts use sudo-rs as their sudo, which rejects
+# "sudo -E" ("preserving the entire environment is not supported, '-E' is
+# ignored"), so diskimage-builder cannot keep DISTRO_NAME in the environment
+# and the build aborts with "The variable <DISTRO_NAME> is not set":
+# https://bugs.launchpad.net/diskimage-builder/+bug/2175011
+#
+# The same bug keeps the octavia-tempest-plugin jobs, which build the image,
+# from moving to resolute on master:
+# https://bugs.launchpad.net/octavia/+bug/2175009
+#
+# Use the image that Octavia's own periodic job already builds once a day on
+# a noble host (see ``amphora_image_version``) and publishes to
+# tarballs.openstack.org instead.  This keeps the job focused on EVPN and
+# Octavia rather than on image building; the downstream job that deploys the
+# product keeps building the image.
+- name: Provide a prebuilt amphora image
+  hosts: controller
+  vars:
+    # Other values follow octavia's publish-openstack-octavia-amphora-image-*
+    # jobs, e.g. ubuntu-jammy, centos-9-stream, centos-10-stream.
+    amphora_image_url: "https://tarballs.opendev.org/openstack/octavia/test-images/test-only-amphora-x64-haproxy-{{ amphora_image_version | default('ubuntu-noble') }}.qcow2"
+  tasks:
+    - name: Create the directory for the amphora image
+      become: true
+      ansible.builtin.file:
+        path: "{{ amphora_image_file | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download the prebuilt amphora image
+      become: true
+      ansible.builtin.get_url:
+        url: "{{ amphora_image_url }}"
+        dest: "{{ amphora_image_file }}"
+        mode: "0644"
+        timeout: 300
+      register: amphora_image_download
+      until: amphora_image_download is succeeded
+      retries: 3
+      delay: 10
+
+    - name: Get the size of the amphora image
+      ansible.builtin.stat:
+        path: "{{ amphora_image_file }}"
+      register: amphora_image
+
+    - name: Report the amphora image in use
+      ansible.builtin.debug:
+        msg: "Using {{ amphora_image_file }} ({{ amphora_image.stat.size }} bytes)"
