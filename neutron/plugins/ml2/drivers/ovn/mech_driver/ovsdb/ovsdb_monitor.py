@@ -443,7 +443,8 @@ class ChassisAgentDownEvent(ChassisAgentEvent):
 
     def run(self, event, row, old):
         self.driver._plugin.update_agent(
-            neutron_context.get_admin_context(), row.name,
+            neutron_context.get_admin_context(),
+            n_agent.ControllerAgent.id_from_chassis_private(row),
             {'agent': {'heartbeat_timestamp': datetime.datetime.min}})
 
 

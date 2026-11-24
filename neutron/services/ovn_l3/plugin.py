@@ -536,6 +536,18 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
         return {hc.chassis_name: hc.priority
                 for hc in getattr(hcg, 'ha_chassis', [])}
 
+    def _get_l3_agent_chassis_name(self, context, agent_id):
+        """Return the OVN Chassis name of an ovn-controller agent.
+
+        The agent ID is not the Chassis name when the latter is not UUID
+        formatted, see ``utils.get_controller_agent_id``.
+        """
+        try:
+            agent = self._plugin.get_agent(context, agent_id)
+        except agent_exc.AgentNotFound:
+            raise l3agentscheduler.InvalidL3Agent(id=agent_id)
+        return agent['configurations'].get('chassis_name', agent['id'])
+
     def list_l3_agents_hosting_router(self, context, router_id):
         chassis_priorities = self._get_ha_chassis_priority_for_router(
             router_id)
@@ -543,25 +555,22 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
             return {'agents': []}
 
         router_agents = []
+        agent_ids = {chassis_name: utils.get_controller_agent_id(chassis_name)
+                     for chassis_name in chassis_priorities}
         gw_agents = self._plugin.get_agents(
             context,
-            filters={'id': list(chassis_priorities),
+            filters={'id': list(agent_ids.values()),
                      'agent_type': ovn_const.OVN_CONTROLLER_GW_AGENT})
         gw_agents = {ag['id']: ag for ag in gw_agents}
         for chassis_name, priority in chassis_priorities.items():
-            agent = gw_agents.get(chassis_name)
+            agent = gw_agents.get(agent_ids[chassis_name])
             if agent:
                 agent['ha_chassis_priority'] = priority
                 router_agents.append(agent)
         return {'agents': router_agents}
 
     def list_routers_on_l3_agent(self, context, agent_id):
-        try:
-            agent = self._plugin.get_agent(context, agent_id)
-        except agent_exc.AgentNotFound:
-            raise l3agentscheduler.InvalidL3Agent(id=agent_id)
-
-        chassis_name = agent['id']
+        chassis_name = self._get_l3_agent_chassis_name(context, agent_id)
         chassis_bindings = self._nb_ovn.get_all_chassis_gateway_bindings(
             chassis_candidate_list=[chassis_name])
         router_ids = set()
@@ -591,14 +600,11 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
 
         # TODO(ralonsoh): use the Logical_Router_Port to retrieve the AZs.
         router = self.get_router(context, router_id)
-        try:
-            self._plugin.get_agent(context, agent_id)
-        except agent_exc.AgentNotFound:
-            raise l3agentscheduler.InvalidL3Agent(id=agent_id)
+        chassis_name = self._get_l3_agent_chassis_name(context, agent_id)
 
         chassis_priorities = self._get_ha_chassis_priority_for_router(
             router_id)
-        if agent_id in chassis_priorities:
+        if chassis_name in chassis_priorities:
             raise l3agentscheduler.RouterHostedByL3Agent(
                 router_id=router_id, agent_id=agent_id)
 
@@ -624,7 +630,7 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
 
             physnet = ls.external_ids.get(ovn_const.OVN_PHYSNET_EXT_ID_KEY)
             if utils.is_gateway_chassis_invalid(
-                    agent_id, all_gw_chassis, physnet,
+                    chassis_name, all_gw_chassis, physnet,
                     chassis_with_physnets, az_hints, chassis_with_azs):
                 raise l3agentscheduler.InvalidL3Agent(id=agent_id)
 
@@ -640,7 +646,7 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
         lrouter_name = utils.ovn_name(router_id)
         with self._nb_ovn.transaction(check_error=True) as txn:
             txn.add(self._nb_ovn.ha_chassis_group_add_chassis(
-                lrouter_name, agent_id, priority=ha_chassis_priority))
+                lrouter_name, chassis_name, priority=ha_chassis_priority))
 
     def update_router_in_l3_agent(self, context, agent_id, router_id,
                                   ha_chassis_priority=None):
@@ -655,14 +661,10 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
             # This check should be done in the API.
             raise l3agentscheduler.InvalidHAChassisPriority()
 
-        try:
-            self._plugin.get_agent(context, agent_id)
-        except agent_exc.AgentNotFound:
-            raise l3agentscheduler.InvalidL3Agent(id=agent_id)
-
+        chassis_name = self._get_l3_agent_chassis_name(context, agent_id)
         chassis_priorities = self._get_ha_chassis_priority_for_router(
             router_id)
-        if agent_id not in chassis_priorities:
+        if chassis_name not in chassis_priorities:
             raise l3agentscheduler.RouterNotHostedByL3Agent(
                 router_id=router_id, agent_id=agent_id)
 
@@ -672,16 +674,11 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
 
         with self._nb_ovn.transaction(check_error=True) as txn:
             txn.add(self._nb_ovn.ha_chassis_group_add_chassis(
-                utils.ovn_name(router_id), agent_id,
+                utils.ovn_name(router_id), chassis_name,
                 priority=ha_chassis_priority))
 
     def remove_router_from_l3_agent(self, context, agent_id, router_id):
-        try:
-            agent = self._plugin.get_agent(context, agent_id)
-        except agent_exc.AgentNotFound:
-            raise l3agentscheduler.InvalidL3Agent(id=agent_id)
-
-        chassis_name = agent['id']
+        chassis_name = self._get_l3_agent_chassis_name(context, agent_id)
         chassis_priorities = self._get_ha_chassis_priority_for_router(
             router_id)
         if chassis_name not in chassis_priorities:

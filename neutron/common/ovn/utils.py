@@ -18,6 +18,7 @@ import os
 import random
 import threading
 import typing
+import uuid
 
 import netaddr
 from neutron_lib.api.definitions import external_net
@@ -921,6 +922,16 @@ def get_datapath_type(sb_idl, hostname=None, _uuid=None):
     return (
         chassis[0]['other_config'].get(constants.OVN_DATAPATH_TYPE, '')
         if chassis else '')
+
+
+def get_controller_agent_id(chassis_name):
+    """Return the Neutron agent ID of the ovn-controller of a chassis."""
+    try:
+        return str(uuid.UUID(chassis_name))
+    except ValueError:
+        # OVS system-id could be a non UUID formatted string.
+        return str(uuid.uuid5(constants.OVN_CHASSIS_UUID_NAMESPACE,
+                              chassis_name))
 
 
 def is_gateway_chassis(chassis):

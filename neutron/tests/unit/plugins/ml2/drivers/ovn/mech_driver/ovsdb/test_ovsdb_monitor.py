@@ -1192,6 +1192,55 @@ class TestChassisOVNAgentWriteEvent(base.BaseTestCase):
         self.assertEqual(ovn_const.OVN_NEUTRON_AGENT, state['agent_type'])
 
 
+class TestChassisAgentEvents(base.BaseTestCase):
+    """ovn-controller agent events, for any OVN Chassis name.
+
+    The OVN Chassis name (the OVS "system-id") is not required to be a UUID,
+    e.g. it can be the hostname, but the agent ID must be.
+    """
+
+    CHASSIS_NAMES = (uuidutils.generate_uuid(), 'compute-0',
+                     'compute-0.example.org')
+
+    def setUp(self):
+        super().setUp()
+        self.driver = mock.MagicMock()
+
+    @staticmethod
+    def _make_chassis_private(name):
+        chassis = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': name, 'hostname': name, 'external_ids': {},
+                   'other_config': {}})
+        return fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': name, 'chassis': [chassis], 'external_ids': {}})
+
+    def test_agent_write_event(self):
+        event = ovsdb_monitor.ChassisAgentWriteEvent(self.driver)
+        for name in self.CHASSIS_NAMES:
+            with self.subTest(name=name):
+                self.driver.reset_mock()
+                event.run(event.ROW_CREATE, self._make_chassis_private(name),
+                          None)
+                state = (self.driver._plugin.create_or_update_agent.
+                         call_args[0][1])
+                self.assertTrue(uuidutils.is_uuid_like(state['id']))
+                self.assertEqual(utils.get_controller_agent_id(name),
+                                 state['id'])
+                self.assertEqual(name,
+                                 state['configurations']['chassis_name'])
+
+    def test_agent_down_event(self):
+        event = ovsdb_monitor.ChassisAgentDownEvent(self.driver)
+        for name in self.CHASSIS_NAMES:
+            with self.subTest(name=name):
+                self.driver.reset_mock()
+                event.run(event.ROW_DELETE, self._make_chassis_private(name),
+                          None)
+                agent_id = self.driver._plugin.update_agent.call_args[0][1]
+                self.assertEqual(utils.get_controller_agent_id(name),
+                                 agent_id)
+
+
 class TestFIPAddDeleteEvent(base.BaseTestCase):
 
     def setUp(self):

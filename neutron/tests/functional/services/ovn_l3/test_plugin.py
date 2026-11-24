@@ -1555,3 +1555,48 @@ class TestRouter(base.TestOVNFunctionalBase):
             l3agentscheduler.RouterNotHostedByL3Agent,
             self.l3_plugin.remove_router_from_l3_agent,
             self.context, chassis3, router['id'])
+
+    def test_l3_agent_scheduling_non_uuid_chassis_name(self):
+        # The OVN Chassis name (OVS "system-id") is not required to be a
+        # UUID; deployment tools commonly use the hostname. The agent ID is
+        # then derived from the Chassis name and differs from it.
+        router = self._create_router_with_gw_chassis()
+        chassis3 = 'ovs-host3.example.org'
+        ch_event = ovn_test_utils.WaitForChassisCreate('ovs-host3')
+        self.sb_api.idl.notify_handler.watch_event(ch_event)
+        self.add_fake_chassis(
+            'ovs-host3', name=chassis3, physical_nets=['physnet3'],
+            enable_chassis_as_gw=True, azs=[], wait_for_agent=True)
+        ch_event.wait()
+        agent_id = ovn_utils.get_controller_agent_id(chassis3)
+        self.assertNotEqual(chassis3, agent_id)
+
+        # The ChassisEvent will automatically schedule the new gateway
+        # chassis into the HA_Chassis_Group.
+        n_utils.wait_until_true(
+            lambda: self._is_chassis_scheduled_on_router(
+                router['id'], agent_id),
+            timeout=10)
+        result = self.l3_plugin.list_routers_on_l3_agent(
+            self.context, agent_id)
+        self.assertIn(router['id'], [r['id'] for r in result['routers']])
+
+        self.l3_plugin.remove_router_from_l3_agent(
+            self.context, agent_id, router['id'])
+        self.assertFalse(self._is_chassis_scheduled_on_router(
+            router['id'], agent_id))
+
+        self.l3_plugin.add_router_to_l3_agent(
+            self.context, agent_id, router['id'], ha_chassis_priority=100)
+        self.l3_plugin.update_router_in_l3_agent(
+            self.context, agent_id, router['id'], ha_chassis_priority=200)
+
+        hcg = self.nb_api.lookup('HA_Chassis_Group',
+                                 ovn_utils.ovn_name(router['id']))
+        self.assertEqual(
+            200, {hc.chassis_name: hc.priority
+                  for hc in hcg.ha_chassis}[chassis3])
+        result = self.l3_plugin.list_l3_agents_hosting_router(
+            self.context, router['id'])
+        agent = [a for a in result['agents'] if a['id'] == agent_id][0]
+        self.assertEqual(200, agent['ha_chassis_priority'])
