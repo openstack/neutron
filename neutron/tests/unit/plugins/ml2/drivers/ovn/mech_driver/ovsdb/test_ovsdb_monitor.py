@@ -1103,11 +1103,11 @@ class TestChassisEvent(base.BaseTestCase):
             attrs={'name': 'SpongeBob', 'other_config': other_config})
         # HA Chassis
         ch0 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
-            attrs={'priority': 10})
+            attrs={'chassis_name': 'Patrick', 'priority': 10})
         ch1 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
-            attrs={'priority': 9})
+            attrs={'chassis_name': 'Squidward', 'priority': 9})
         ch2 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
-            attrs={'priority': 10})
+            attrs={'chassis_name': 'Sandy', 'priority': 10})
         # HA Chassis Groups
         ha_ch_grp0 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
             attrs={'ha_chassis': [ch0, ch1], 'name': 'neutron-ha-ch-grp0',
@@ -1138,7 +1138,7 @@ class TestChassisEvent(base.BaseTestCase):
             attrs={'name': 'SpongeBob', 'other_config': other_config})
         # HA Chassis
         ha_ch = fakes.FakeOvsdbTable.create_one_ovsdb_table(
-            attrs={'priority': 10})
+            attrs={'chassis_name': 'SpongeBob', 'priority': 10})
         # HA Chassis Group
         ha_ch_grp = fakes.FakeOvsdbTable.create_one_ovsdb_table(
             attrs={'ha_chassis': [ha_ch], 'name': 'neutron-ha-ch-grp',
@@ -1182,6 +1182,66 @@ class TestChassisEvent(base.BaseTestCase):
         # after it became a Gateway chassis
         self._test_handle_ha_chassis_group_changes_create(
             self.event.ROW_UPDATE)
+
+    def _test_handle_ha_chassis_group_changes_create_already_member(
+            self, event):
+        # Chassis
+        other_config = {
+            'ovn-cms-options': 'enable-chassis-as-gw,availability-zones=az-0'}
+        row = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'name': 'SpongeBob', 'other_config': other_config})
+        # HA Chassis: the Chassis being handled is already a member of the
+        # HA Chassis Group, with a priority assigned by the OVN L3
+        # scheduler.
+        ch0 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'chassis_name': 'SpongeBob', 'priority': 1})
+        ch1 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'chassis_name': 'Patrick', 'priority': 2})
+        ha_ch_grp = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'ha_chassis': [ch0, ch1], 'name': 'neutron-ha-ch-grp',
+                   'external_ids': {
+                        ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: 'az-0'}})
+        self.nb_ovn.db_list_rows.return_value.execute.return_value = [
+            ha_ch_grp]
+
+        self.event.handle_ha_chassis_group_changes(event, row, mock.Mock())
+        # The scheduler-assigned priority of the present Chassis is kept;
+        # it is not re-added with a lower priority.
+        self.assertFalse(self.nb_ovn.ha_chassis_group_add_chassis.called)
+        self.assertFalse(self.nb_ovn.ha_chassis_group_del_chassis.called)
+
+    def test_handle_ha_chassis_group_changes_create_already_member(self):
+        self._test_handle_ha_chassis_group_changes_create_already_member(
+            self.event.ROW_CREATE)
+
+    def test_handle_ha_chassis_group_changes_update_azs_already_member(self):
+        # The Chassis now belongs to an AZ matching the HA Chassis Group;
+        # it is already a member of the group though, so its priority is
+        # kept.
+        self.is_gw_ch_mock.return_value = True
+        other_config = {
+            'ovn-cms-options': 'enable-chassis-as-gw,availability-zones=az-0'}
+        new = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'name': 'SpongeBob', 'other_config': other_config})
+        old_other_config = {
+            'ovn-cms-options': 'enable-chassis-as-gw,availability-zones=az-1'}
+        old = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'name': 'SpongeBob', 'other_config': old_other_config})
+        ch0 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'chassis_name': 'SpongeBob', 'priority': 1})
+        ch1 = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'chassis_name': 'Patrick', 'priority': 2})
+        ha_ch_grp = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'ha_chassis': [ch0, ch1], 'name': 'neutron-ha-ch-grp',
+                   'external_ids': {
+                        ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: 'az-0'}})
+        self.nb_ovn.db_list_rows.return_value.execute.return_value = [
+            ha_ch_grp]
+
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_UPDATE, new, old)
+        self.assertFalse(self.nb_ovn.ha_chassis_group_add_chassis.called)
+        self.assertFalse(self.nb_ovn.ha_chassis_group_del_chassis.called)
 
 
 class TestChassisOVNAgentWriteEvent(base.BaseTestCase):
