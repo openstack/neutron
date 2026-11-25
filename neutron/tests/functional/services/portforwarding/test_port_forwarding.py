@@ -31,10 +31,56 @@ from neutron.tests.unit import testlib_api
 class PortForwardingTestCaseBase(testlib_api.MySQLTestCaseMixin,
                                  ml2_test_base.ML2TestFramework,
                                  functional_base.BaseLoggingTestCase):
+    router_distributed = True
+
     def setUp(self):
         super().setUp()
         self.pf_plugin = pf_plugin.PortForwardingPlugin()
         directory.add_plugin(plugin_constants.PORTFORWARDING, self.pf_plugin)
+        self._prepare_env()
+
+    def _get_network_port_ips(self):
+        net_ports = self._get_ports(
+            filters={"network_id": [self.net['id']]})
+        net_port_ips = [
+            p['fixed_ips'][0]['ip_address'] for p in net_ports]
+        return net_port_ips
+
+    def _prepare_env(self):
+        self.router = self._create_router(
+            distributed=self.router_distributed)
+        self.ext_net = self._create_network(
+            self.fmt, 'ext-net', True, as_admin=True,
+            arg_list=("router:external",),
+            **{"router:external": True}).json['network']
+        self.ext_subnet = self._create_subnet(
+            self.fmt, self.ext_net['id'], '172.24.2.0/24').json['subnet']
+        self.net = self._create_network(self.fmt, 'private', True).json[
+            'network']
+        self.subnet = self._create_subnet(
+            self.fmt, self.net['id'], '10.0.0.0/24',
+            enable_dhcp=False).json['subnet']
+        self._set_router_gw(self.router['id'], self.ext_net['id'])
+        self._add_router_interface(self.router['id'], self.subnet['id'])
+        self.fip = self._create_floatingip(self.ext_net['id'])
+
+        self.port_ip = self._find_ip_address(
+            self.subnet, exclude=self._get_network_port_ips(), is_random=True)
+        self.port = self._create_port(
+            self.fmt, self.net['id'],
+            fixed_ips=[{'subnet_id': self.subnet['id'],
+                        'ip_address': self.port_ip}]).json['port']
+        self.port_forwarding = {
+            apidef.RESOURCE_NAME:
+                {apidef.EXTERNAL_PORT: 2225,
+                 apidef.INTERNAL_PORT: 25,
+                 ext_range_apidef.EXTERNAL_PORT_RANGE: '2225:2225',
+                 ext_range_apidef.INTERNAL_PORT_RANGE: '25:25',
+                 apidef.INTERNAL_PORT_ID: self.port['id'],
+                 apidef.PROTOCOL: "tcp",
+                 ext_apidef.DESCRIPTION_FIELD: 'Some description',
+                 apidef.INTERNAL_IP_ADDRESS:
+                     self.port['fixed_ips'][0]['ip_address']}}
 
     def _create_floatingip(self, network_id, port_id=None,
                            fixed_ip_address=None):
@@ -85,52 +131,6 @@ class PortForwardingTestCaseBase(testlib_api.MySQLTestCaseMixin,
 
 
 class PortForwardingTestCase(PortForwardingTestCaseBase):
-    def setUp(self):
-        super().setUp()
-        self._prepare_env()
-
-    def _get_network_port_ips(self):
-        net_ports = self._get_ports(
-            filters={"network_id": [self.net['id']]})
-        net_port_ips = [
-            p['fixed_ips'][0]['ip_address'] for p in net_ports]
-        return net_port_ips
-
-    def _prepare_env(self):
-        self.router = self._create_router(distributed=True)
-        self.ext_net = self._create_network(
-            self.fmt, 'ext-net', True, as_admin=True,
-            arg_list=("router:external",),
-            **{"router:external": True}).json['network']
-        self.ext_subnet = self._create_subnet(
-            self.fmt, self.ext_net['id'], '172.24.2.0/24').json['subnet']
-        self.net = self._create_network(self.fmt, 'private', True).json[
-            'network']
-        self.subnet = self._create_subnet(
-            self.fmt, self.net['id'], '10.0.0.0/24',
-            enable_dhcp=False).json['subnet']
-        self._set_router_gw(self.router['id'], self.ext_net['id'])
-        self._add_router_interface(self.router['id'], self.subnet['id'])
-        self.fip = self._create_floatingip(self.ext_net['id'])
-
-        self.port_ip = self._find_ip_address(
-            self.subnet, exclude=self._get_network_port_ips(), is_random=True)
-        self.port = self._create_port(
-            self.fmt, self.net['id'],
-            fixed_ips=[{'subnet_id': self.subnet['id'],
-                        'ip_address': self.port_ip}]).json['port']
-        self.port_forwarding = {
-            apidef.RESOURCE_NAME:
-                {apidef.EXTERNAL_PORT: 2225,
-                 apidef.INTERNAL_PORT: 25,
-                 ext_range_apidef.EXTERNAL_PORT_RANGE: '2225:2225',
-                 ext_range_apidef.INTERNAL_PORT_RANGE: '25:25',
-                 apidef.INTERNAL_PORT_ID: self.port['id'],
-                 apidef.PROTOCOL: "tcp",
-                 ext_apidef.DESCRIPTION_FIELD: 'Some description',
-                 apidef.INTERNAL_IP_ADDRESS:
-                     self.port['fixed_ips'][0]['ip_address']}}
-
     def test_create_floatingip_port_forwarding_and_remove_subnets(self):
         subnet_2 = self._create_subnet(self.fmt, self.net['id'],
                                        '10.0.2.0/24').json['subnet']
@@ -430,3 +430,17 @@ class PortForwardingTestCase(PortForwardingTestCaseBase):
             pf_exc.PortHasPortForwarding,
             self._update_floatingip,
             fip_2['id'], {'port_id': self.port['id']})
+
+
+class PortForwardingCentralizedRouterTestCase(PortForwardingTestCaseBase):
+    router_distributed = False
+
+    def test_create_port_forwarding_port_in_used_by_fip(self):
+        normal_fip = self._create_floatingip(self.ext_net['id'])
+        self._update_floatingip(normal_fip['id'], {'port_id': self.port['id']})
+
+        res = self.pf_plugin.create_floatingip_port_forwarding(
+            self.context, self.fip['id'], self.port_forwarding)
+
+        self.assertEqual(self.fip['id'], res['floatingip_id'])
+        self.assertEqual(self.port['id'], res['internal_port_id'])
