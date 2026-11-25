@@ -66,12 +66,11 @@ class DHCPIPv4Responder(dhcp_base.DHCPResponderBase):
                                              route['nexthop'])
         return bin_routes
 
-    def get_dhcp_options(self, port_info, is_ack=False):
-        fixed_ips = port_info['fixed_ips']
-        net = netaddr.IPNetwork(fixed_ips[0]['cidr'])
-        dns_nameservers = fixed_ips[0]['dns_nameservers']
-        host_routes = fixed_ips[0]['host_routes']
-        gateway_ip = str(fixed_ips[0]['gateway_ip'])
+    def get_dhcp_options(self, port_info, ip_info, is_ack=False):
+        net = netaddr.IPNetwork(ip_info['cidr'])
+        dns_nameservers = ip_info['dns_nameservers']
+        host_routes = ip_info['host_routes']
+        gateway_ip = str(ip_info['gateway_ip'])
         bin_server = addrconv.ipv4.text_to_bin(gateway_ip)
 
         option_list = []
@@ -149,7 +148,7 @@ class DHCPIPv4Responder(dhcp_base.DHCPResponderBase):
         ip_addr = ip_info['ip_address']
         gateway_ip = ip_info['gateway_ip']
 
-        options = self.get_dhcp_options(port_info, is_ack)
+        options = self.get_dhcp_options(port_info, ip_info, is_ack)
         if is_ack:
             fqdn = 'host-%s' % ip_addr.replace('.', '-').replace(':', '-')
             if cfg.CONF.dns_domain:

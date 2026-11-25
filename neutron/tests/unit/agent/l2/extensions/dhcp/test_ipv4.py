@@ -67,6 +67,25 @@ class DHCPIPv4ResponderTestCase(dhcp_test_base.DHCPResponderBaseTestCase):
         dhcp_pkt = ret_pkt.get_protocols(dhcp.dhcp)
         self.assertIsNotNone(dhcp_pkt)
 
+    def test_get_ret_packet_ipv6_first(self):
+        # The order of the fixed IPs of a dual-stack port is not guaranteed
+        port_info = dict(self.port_info,
+                         fixed_ips=self.port_info['fixed_ips'][::-1])
+        packet_in = self._create_test_dhcp_request_packet()
+        ret_pkt = self.dhcp4_responer.get_ret_packet(
+            packet_in, port_info, is_ack=True)
+
+        dhcp_pkt = ret_pkt.get_protocol(dhcp.dhcp)
+        self.assertEqual('192.168.111.45', dhcp_pkt.yiaddr)
+        options = {opt.tag: opt.value
+                   for opt in dhcp_pkt.options.option_list}
+        self.assertEqual(b'\xc0\xa8o\x01',
+                         options[dhcp.DHCP_SERVER_IDENTIFIER_OPT])
+        self.assertEqual(b'\xff\xff\xff\x00',
+                         options[dhcp.DHCP_SUBNET_MASK_OPT])
+        self.assertEqual(b'\x08\x08\x08\x08\x08\x08\x04\x04',
+                         options[dhcp.DHCP_DNS_SERVER_ADDR_OPT])
+
     def _test_get_dhcp_options(self, port_info, has_gateway_ip=False):
         expect_bin_routes = (
             b'\x18\x01\x01\x01\xc0\xa8\x01d '
@@ -115,7 +134,9 @@ class DHCPIPv4ResponderTestCase(dhcp_test_base.DHCPResponderBaseTestCase):
             magic_cookie='99.130.83.99',
             option_list=offer_option_list,
             options_len=0)
-        offer_options = self.dhcp4_responer.get_dhcp_options(port_info)
+        ip_info = port_info['fixed_ips'][0]
+        offer_options = self.dhcp4_responer.get_dhcp_options(port_info,
+                                                             ip_info)
         self._compare_option_values(expect_offer_options.option_list,
                                     offer_options.option_list)
 
@@ -124,7 +145,7 @@ class DHCPIPv4ResponderTestCase(dhcp_test_base.DHCPResponderBaseTestCase):
             option_list=ack_option_list,
             options_len=0)
         ack_options = self.dhcp4_responer.get_dhcp_options(
-            port_info, is_ack=True)
+            port_info, ip_info, is_ack=True)
         self._compare_option_values(expect_ack_options.option_list,
                                     ack_options.option_list)
 
