@@ -892,6 +892,46 @@ class BaseTestOVNL3RouterPluginMixin:
         config.cfg.CONF.set_override('ovn_router_indirect_snat', False, 'ovn')
         self._test_remove_router_interface_with_gateway_set(False)
 
+    def _remove_subnet_from_dual_stack_router_port(self, removed, remaining):
+        config.cfg.CONF.set_override('ovn_router_indirect_snat', False, 'ovn')
+        router_id = 'router-id'
+        subnets = {
+            'subnet-v4': {'id': 'subnet-v4', 'ip_version': 4,
+                          'cidr': '10.0.0.0/24'},
+            'subnet-v6': {'id': 'subnet-v6', 'ip_version': 6,
+                          'cidr': 'fd00::/64'}}
+        addresses = {'subnet-v4': '10.0.0.1', 'subnet-v6': 'fd00::1'}
+        self.get_subnet.side_effect = lambda ctx, sid: subnets[sid]
+        self.l3_inst._nb_ovn.lookup.return_value = mock.Mock(
+            external_ids={
+                ovn_const.OVN_ROUTER_NAME_EXT_ID_KEY: router_id,
+                ovn_const.OVN_SUBNET_EXT_IDS_KEY: 'subnet-v4 subnet-v6'})
+        self.l3_inst._nb_ovn.db_get.return_value.execute.return_value = {
+            ovn_const.OVN_ROUTER_NAME_EXT_ID_KEY: utils.ovn_name(router_id)}
+        self.get_router.return_value = self.fake_router_with_ext_gw
+        port = copy.deepcopy(self.fake_router_port)
+        port['fixed_ips'] = [{'ip_address': addresses[remaining],
+                              'subnet_id': remaining}]
+        self.get_port.return_value = port
+        payload = self._create_payload_for_router_interface(router_id,
+                                                            pass_subnet=False)
+        payload.metadata['subnet_ids'] = [removed]
+        self.ovn_drv._process_remove_router_interface(
+            resources.ROUTER_INTERFACE, events.AFTER_DELETE, self, payload)
+        return self.l3_inst._nb_ovn.delete_nat_rule_in_lrouter
+
+    def test_remove_ipv6_subnet_from_router_port_keeps_ipv4_snat(self):
+        delete_nat = self._remove_subnet_from_dual_stack_router_port(
+            removed='subnet-v6', remaining='subnet-v4')
+        delete_nat.assert_not_called()
+
+    def test_remove_ipv4_subnet_from_router_port_removes_its_snat(self):
+        delete_nat = self._remove_subnet_from_dual_stack_router_port(
+            removed='subnet-v4', remaining='subnet-v6')
+        delete_nat.assert_called_once_with(
+            'neutron-router-id', logical_ip='10.0.0.0/24',
+            external_ip='192.168.1.1', type='snat')
+
     @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.ovn_client'
                 '.OVNClient._get_router_ports')
     @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'

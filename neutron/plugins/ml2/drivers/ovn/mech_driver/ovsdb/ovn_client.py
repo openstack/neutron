@@ -2244,8 +2244,6 @@ class OVNClient:
                 subnet_ids = ovn_port.external_ids.get(
                     ovn_const.OVN_SUBNET_EXT_IDS_KEY, [])
                 subnet_ids = subnet_ids.split()
-            elif port:
-                subnet_ids = utils.get_port_subnet_ids(port)
 
             for gw_port in gw_ports:
                 provider_net = self._plugin.get_network(
