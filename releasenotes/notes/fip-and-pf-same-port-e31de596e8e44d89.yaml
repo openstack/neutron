@@ -1,0 +1,11 @@
+---
+fixes:
+  - |
+    A floating IP and a floating IP port forwarding can now be associated
+    with the same Neutron port at the same time. This combination was
+    previously rejected because of a limitation of the ML2/OVS DVR
+    backend, but the restriction is now applied only when the router used
+    by the port forwarding is distributed. Other backends, for example
+    ML2/OVN, now allow it.
+    For more information, see bug
+    `2172363 <https://bugs.launchpad.net/neutron/+bug/2172363>`_.
