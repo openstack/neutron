@@ -349,7 +349,15 @@ class PortForwardingPlugin(fip_pf.PortForwardingPluginBase):
             raise lib_exc.BadRequest(resource=apidef.RESOURCE_NAME,
                                      msg=message)
 
-    def _check_port_has_binding_floating_ip(self, context, port_forwarding):
+    def _check_port_has_binding_floating_ip(self, context, port_forwarding,
+                                            router_id):
+        # With DVR, the traffic towards a floating IP is redirected by
+        # the rules installed in the compute node, so port forwarding
+        # to the same port would not work. For non-distributed routers
+        # (e.g. ML2/OVN or the centralized L3 agent) both the floating
+        # IP and the port forwardings can coexist on the same port.
+        if not self.l3_plugin.is_router_distributed(context, router_id):
+            return
         port_id = port_forwarding['internal_port_id']
         floatingip_objs = l3_obj.FloatingIP.get_objects(
             context.elevated(),
@@ -369,7 +377,6 @@ class PortForwardingPlugin(fip_pf.PortForwardingPluginBase):
         port_forwarding['floatingip_id'] = floatingip_id
 
         self._check_port_collisions(context, floatingip_id, port_forwarding)
-        self._check_port_has_binding_floating_ip(context, port_forwarding)
         with db_api.CONTEXT_WRITER.using(context):
             fip_obj = self._get_fip_obj(context, floatingip_id)
             if fip_obj.fixed_port_id:
@@ -383,6 +390,8 @@ class PortForwardingPlugin(fip_pf.PortForwardingPluginBase):
                 self._validate_internal_port_and_ip(context, port_forwarding))
             router_id = self._find_a_router_for_fip_port_forwarding(
                 context, fip_obj, internal_port, internal_subnet_id)
+            self._check_port_has_binding_floating_ip(
+                context, port_forwarding, router_id)
             pf_obj = pf.PortForwarding(context, **port_forwarding)
 
             # If this func does not raise an exception, means the
@@ -425,7 +434,6 @@ class PortForwardingPlugin(fip_pf.PortForwardingPluginBase):
         new_internal_port_id = None
         if port_forwarding and port_forwarding.get('internal_port_id'):
             new_internal_port_id = port_forwarding.get('internal_port_id')
-            self._check_port_has_binding_floating_ip(context, port_forwarding)
 
         try:
             with db_api.CONTEXT_WRITER.using(context):
@@ -442,6 +450,8 @@ class PortForwardingPlugin(fip_pf.PortForwardingPluginBase):
                             context, port_forwarding))
                     router_id = self._find_a_router_for_fip_port_forwarding(
                         context, fip_obj, internal_port, internal_subnet_id)
+                    self._check_port_has_binding_floating_ip(
+                        context, port_forwarding, router_id)
                     self._check_router_match(context, fip_obj,
                                              router_id, port_forwarding)
 

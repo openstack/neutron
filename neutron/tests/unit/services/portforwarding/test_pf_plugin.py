@@ -510,35 +510,37 @@ class TestPortForwardingPlugin(testlib_api.SqlTestCase):
                           self.ctxt, fip_obj, router_id, pf_dict)
 
     @mock.patch.object(router.FloatingIP, 'get_objects')
-    def test_create_floatingip_port_forwarding_port_in_use(
+    def test_check_port_has_binding_floating_ip_distributed_router(
             self, mock_fip_get_objects):
-        pf_input = {
-            'port_forwarding':
-                {'port_forwarding': {
-                    'internal_ip_address': '1.1.1.1',
-                    'internal_port_id': 'internal_neutron_port',
-                    'floatingip_id': 'fip_id_1'}},
-            'floatingip_id': 'fip_id_1'}
+        pf_dict = {
+            'internal_ip_address': '1.1.1.1',
+            'internal_port_id': 'internal_neutron_port',
+        }
         fip_obj = mock.Mock(floating_ip_address="10.10.10.10")
         mock_fip_get_objects.return_value = [fip_obj]
-        self.assertRaises(pf_exc.PortHasBindingFloatingIP,
-                          self.pf_plugin.create_floatingip_port_forwarding,
-                          self.ctxt, **pf_input)
+        with mock.patch.object(self.pf_plugin.l3_plugin,
+                               'is_router_distributed',
+                               return_value=True):
+            self.assertRaises(
+                pf_exc.PortHasBindingFloatingIP,
+                self.pf_plugin._check_port_has_binding_floating_ip,
+                self.ctxt, pf_dict, 'router_id')
+        mock_fip_get_objects.assert_called_once_with(
+            mock.ANY, fixed_port_id='internal_neutron_port')
 
     @mock.patch.object(router.FloatingIP, 'get_objects')
-    def test_update_floatingip_port_forwarding_port_in_use(
+    def test_check_port_has_binding_floating_ip_non_distributed_router(
             self, mock_fip_get_objects):
-        pf_input = {
-            'port_forwarding':
-                {'port_forwarding': {
-                    'internal_ip_address': '1.1.1.1',
-                    'internal_port_id': 'internal_neutron_port',
-                    'floatingip_id': 'fip_id_2'}}}
-        fip_obj = mock.Mock(floating_ip_address="10.10.10.11")
-        mock_fip_get_objects.return_value = [fip_obj]
-        self.assertRaises(pf_exc.PortHasBindingFloatingIP,
-                          self.pf_plugin.update_floatingip_port_forwarding,
-                          self.ctxt, 'fake-pf-id', 'fip_id_2', **pf_input)
+        pf_dict = {
+            'internal_ip_address': '1.1.1.1',
+            'internal_port_id': 'internal_neutron_port',
+        }
+        with mock.patch.object(self.pf_plugin.l3_plugin,
+                               'is_router_distributed',
+                               return_value=False):
+            self.pf_plugin._check_port_has_binding_floating_ip(
+                self.ctxt, pf_dict, 'router_id')
+        mock_fip_get_objects.assert_not_called()
 
     def test_service_plugins_values(self):
         exp_default_plugins = ['router']
