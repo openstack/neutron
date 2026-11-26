@@ -203,41 +203,26 @@ function _install_agent_deps {
 }
 
 
-# Set up the rootwrap sudoers for neutron to target the rootwrap
-# configuration deployed in the venv.
-function _install_rootwrap_sudoers {
-    echo_summary "Installing rootwrap sudoers file"
+# Set up the sudoers for the functional tests, granting password-less
+# sudo access to the commands executed in the venv.
+function _install_sudoers {
+    echo_summary "Installing sudoers file"
 
     PROJECT_VENV=$REPO_BASE/$PROJECT_NAME/.tox/$VENV
-    ROOTWRAP_SUDOER_CMD="$PROJECT_VENV/bin/neutron-rootwrap $PROJECT_VENV/etc/neutron/rootwrap.conf *"
-    ROOTWRAP_DAEMON_SUDOER_CMD="$PROJECT_VENV/bin/neutron-rootwrap-daemon $PROJECT_VENV/etc/neutron/rootwrap.conf"
     TEMPFILE=$(mktemp)
 
     SECURE_PATH="$PROJECT_VENV/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     cat << EOF > $TEMPFILE
-# A bug in oslo.rootwrap [1] prevents commands executed with 'ip netns
-# exec' from being automatically qualified with a prefix from
-# rootwrap's configured exec_dirs.  To work around this problem, add
-# the venv bin path to a user-specific secure_path.
-#
-# While it might seem preferable to set a command-specific
-# secure_path, this would only ensure the correct path for 'ip netns
-# exec' and the command targeted for execution in the namespace would
-# not inherit the path.
-#
-# 1: https://bugs.launchpad.net/oslo.rootwrap/+bug/1417331
-#
 Defaults:$STACK_USER  secure_path="$SECURE_PATH"
-$STACK_USER ALL=(root) NOPASSWD: $ROOTWRAP_SUDOER_CMD
-$STACK_USER ALL=(root) NOPASSWD: $ROOTWRAP_DAEMON_SUDOER_CMD
+$STACK_USER ALL=(root) NOPASSWD: ALL
 EOF
     chmod 0440 $TEMPFILE
     sudo chown root:root $TEMPFILE
-    # Name the functional testing rootwrap to ensure that it will be
-    # loaded after the devstack rootwrap (50_stack_sh if present) so
+    # Name the functional testing sudoers file to ensure that it will
+    # be loaded after the devstack one (50_stack_sh if present) so
     # that the functional testing secure_path (a superset of what
     # devstack expects) will not be overwritten.
-    sudo mv $TEMPFILE /etc/sudoers.d/60-neutron-func-test-rootwrap
+    sudo mv $TEMPFILE /etc/sudoers.d/60-neutron-func-test
 }
 
 
@@ -245,7 +230,7 @@ function _install_post_devstack {
     echo_summary "Performing post-devstack installation"
 
     _install_database
-    _install_rootwrap_sudoers
+    _install_sudoers
 
     if [[ "$ENABLE_FRR" == "True" ]]; then
         install_frr

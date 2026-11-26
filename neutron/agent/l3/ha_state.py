@@ -46,9 +46,9 @@ def _resolve_uid_gid(user, group):
 def prepare_ha_state_path(state_path, user, group):
     """Fix ownership of the HA state path while running as root.
 
-    ``neutron-keepalived-state-change`` is launched via rootwrap and must
-    ensure the state file and its parent directory are owned by the L3 agent
-    user before writing the state.
+    ``neutron-keepalived-state-change`` is launched via the root helper
+    and must ensure the state file and its parent directory are owned by
+    the L3 agent user before writing the state.
 
     :param state_path: full path to the HA state file
     :param user: target user name or uid

@@ -22,14 +22,12 @@ import shlex
 import socket
 import socketserver
 import subprocess
-import threading
 import time
 
 from neutron_lib import exceptions
 from neutron_lib.utils import helpers
 from oslo_config import cfg
 from oslo_log import log as logging
-from oslo_rootwrap import client
 from oslo_utils import encodeutils
 from oslo_utils import excutils
 from oslo_utils import fileutils
@@ -42,28 +40,9 @@ from neutron.privileged.agent.linux import utils as priv_utils
 LOG = logging.getLogger(__name__)
 
 
-class RootwrapDaemonHelper:
-    __client = None
-    __lock = threading.Lock()
-
-    def __new__(cls):
-        """There is no reason to instantiate this class"""
-        raise NotImplementedError()
-
-    @classmethod
-    def get_client(cls):
-        with cls.__lock:
-            if cls.__client is None:
-                cls.__client = client.Client(
-                    shlex.split(cfg.CONF.AGENT.root_helper_daemon))
-            return cls.__client
-
-
 def addl_env_args(addl_env):
     """Build arguments for adding additional environment vars with env"""
 
-    # NOTE (twilson) If using rootwrap, an EnvFilter should be set up for the
-    # command instead of a CommandFilter.
     if addl_env is None:
         return []
     return ['env'] + ['%s=%s' % pair for pair in addl_env.items()]
@@ -77,8 +56,6 @@ def create_process(cmd, run_as_root=False, addl_env=None):
     """
     cmd = list(map(str, addl_env_args(addl_env) + cmd))
     if run_as_root:
-        # NOTE(ralonsoh): to be removed once the migration to privsep
-        # execution is done.
         cmd = shlex.split(config.get_root_helper(cfg.CONF)) + cmd
     LOG.debug("Running command: %s", cmd)
     # pylint: disable=consider-using-with
@@ -102,26 +79,6 @@ def _execute_process(cmd, _process_input, addl_env, run_as_root):
     return _stdout, _stderr, returncode
 
 
-def execute_rootwrap_daemon(cmd, process_input, addl_env):
-    cmd = list(map(str, addl_env_args(addl_env) + cmd))
-    # NOTE(twilson) oslo_rootwrap.daemon will raise on filter match
-    # errors, whereas oslo_rootwrap.cmd converts them to return codes.
-    # In practice, no neutron code should be trying to execute something that
-    # would throw those errors, and if it does it should be fixed as opposed to
-    # just logging the execution error.
-    LOG.debug("Running command (rootwrap daemon): %s", cmd)
-    client = RootwrapDaemonHelper.get_client()
-    try:
-        returncode, _stdout, _stderr = client.execute(cmd, process_input)
-    except Exception:
-        with excutils.save_and_reraise_exception():
-            LOG.error("Rootwrap error running command: %s", cmd)
-
-    _stdout = helpers.safe_decode_utf8(_stdout)
-    _stderr = helpers.safe_decode_utf8(_stderr)
-    return _stdout, _stderr, returncode
-
-
 def execute(cmd, process_input=None, addl_env=None,
             check_exit_code=True, return_stderr=False, log_fail_as_error=True,
             extra_ok_codes=None, run_as_root=False, privsep_exec=False):
@@ -134,9 +91,6 @@ def execute(cmd, process_input=None, addl_env=None,
         if run_as_root and privsep_exec:
             _stdout, _stderr, returncode = priv_utils.execute_process(
                 cmd, _process_input, addl_env)
-        elif run_as_root and cfg.CONF.AGENT.root_helper_daemon:
-            _stdout, _stderr, returncode = execute_rootwrap_daemon(
-                cmd, process_input, addl_env)
         else:
             _stdout, _stderr, returncode = _execute_process(
                 cmd, _process_input, addl_env, run_as_root)
@@ -285,7 +239,6 @@ def get_root_helper_child_pid(pid, expected_cmd, run_as_root=False):
     If root helper was used, two or more processes would be created:
 
      - a root helper process (e.g. sudo myscript)
-     - possibly a rootwrap script (e.g. neutron-rootwrap)
      - a child process (e.g. myscript)
      - possibly its child processes
 

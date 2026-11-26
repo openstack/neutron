@@ -188,6 +188,7 @@
         devstack_plugins:
           neutron: https://opendev.org/openstack/neutron.git
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           Q_ML2_TENANT_NETWORK_TYPE: vxlan
           Q_ML2_PLUGIN_MECHANISM_DRIVERS: openvswitch
           Q_AGENT: openvswitch
@@ -298,6 +299,7 @@
     group-vars:
       subnode:
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           Q_ML2_TENANT_NETWORK_TYPE: vxlan
           Q_ML2_PLUGIN_MECHANISM_DRIVERS: openvswitch
           Q_AGENT: openvswitch
@@ -378,6 +380,7 @@
     group-vars:
       subnode:
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           Q_ML2_TENANT_NETWORK_TYPE: vxlan
           Q_ML2_PLUGIN_MECHANISM_DRIVERS: openvswitch
           Q_AGENT: openvswitch
@@ -552,6 +555,7 @@
           c-bak: false
           c-vol: false
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           Q_AGENT: ovn
           OVN_AGENT_EXTENSIONS: 'metadata'
           Q_ML2_PLUGIN_MECHANISM_DRIVERS: ovn,logger
@@ -618,6 +622,7 @@
     group-vars:
       subnode:
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           OVN_BUILD_FROM_SOURCE: True
           OVN_BRANCH: main
           OVS_BRANCH: main
@@ -634,6 +639,7 @@
     group-vars:
       subnode:
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           OVN_BUILD_FROM_SOURCE: True
           OVN_BRANCH: branch-26.03
           OVS_BRANCH: branch-3.7
