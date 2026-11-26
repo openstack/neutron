@@ -190,7 +190,9 @@ class TestEvpnExecutor(base.BaseTestCase):
         gate.set()
 
         utils.wait_until_true(
-            lambda: self.mock_svd.del_vni.called, timeout=5, sleep=0.01)
+            lambda: (self.mock_svd.del_vni.called and
+                     self.mock_driver.delete_router.called),
+            timeout=5, sleep=0.01)
         self.mock_svd.del_vni.assert_called_once_with(10, 1)
         self.mock_driver.delete_router.assert_called_once_with('vrf1', 10)
 
