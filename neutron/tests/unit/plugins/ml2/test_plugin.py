@@ -58,6 +58,7 @@ from neutron.db import securitygroups_db as sg_db
 from neutron.db import segments_db
 from neutron.ipam import driver
 from neutron.objects import base as base_obj
+from neutron.objects import ipam as ipam_obj
 from neutron.objects import network as network_obj
 from neutron.objects import ports as port_obj
 from neutron.objects import router as l3_obj
@@ -1806,6 +1807,42 @@ class TestMl2PortsV2(test_plugin.TestPortsV2, Ml2PluginV2TestCase):
                 self.plugin.create_port_bulk,
                 ctx, ports
             )
+
+    def _bulk_with_macs(self, macs, mac_in_use=None):
+        plugin = directory.get_plugin()
+        with self.network() as net, self.subnet(net):
+            net_id = net['network']['id']
+            used = self._make_port(self.fmt, net_id)['port']['mac_address']
+            macs = [[used if m == 'used' else m for m in call]
+                    for call in macs]
+            patchers = [mock.patch.object(plugin, '_generate_macs',
+                                          side_effect=macs)]
+            if mac_in_use is not None:
+                patchers.append(mock.patch.object(
+                    plugin, '_is_mac_in_use', return_value=mac_in_use))
+            for patcher in patchers:
+                patcher.start()
+            res = self._create_port_bulk(self.fmt, 2, net_id, 'test', True)
+            for patcher in patchers:
+                patcher.stop()
+            self.assertEqual(webob.exc.HTTPCreated.code, res.status_int)
+            ports = self.deserialize(self.fmt, res)['ports']
+            ipams = ipam_obj.IpamAllocation.get_objects(
+                context.get_admin_context())
+            return {p['mac_address'] for p in ports}, len(ipams)
+
+    def test_create_ports_bulk_generated_mac_in_use(self):
+        macs, ipams = self._bulk_with_macs(
+            [['used', 'used'], ['fa:16:3e:00:00:01'], ['fa:16:3e:00:00:02']])
+        self.assertEqual({'fa:16:3e:00:00:01', 'fa:16:3e:00:00:02'}, macs)
+        self.assertEqual(3, ipams)
+
+    def test_create_ports_bulk_generated_mac_race(self):
+        macs, ipams = self._bulk_with_macs(
+            [['fa:16:3e:00:00:01', 'used'],
+             ['fa:16:3e:00:00:02', 'fa:16:3e:00:00:03']], mac_in_use=False)
+        self.assertEqual({'fa:16:3e:00:00:02', 'fa:16:3e:00:00:03'}, macs)
+        self.assertEqual(3, ipams)
 
     def test_create_ports_bulk_with_allowed_address_pairs(self):
         ctx = context.get_admin_context()
