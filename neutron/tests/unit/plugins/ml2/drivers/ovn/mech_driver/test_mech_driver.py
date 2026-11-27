@@ -4019,6 +4019,80 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
             ctx.plugin_context, 'port-1',
             port_object=port, keep_revision=True)
 
+    def _test__delete_agent_chassis(self, agent_type, deleted=True,
+                                    chassis_name=None, chassis_exists=True,
+                                    ch_private_exists=True):
+        chassis_name = chassis_name or uuidutils.generate_uuid()
+        agent_id = ovn_utils.get_controller_agent_id(chassis_name)
+        other_row = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': uuidutils.generate_uuid()})
+        row = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': chassis_name})
+        rows = {'Chassis': [other_row] + ([row] if chassis_exists else []),
+                'Chassis_Private': ([other_row] +
+                                    ([row] if ch_private_exists else []))}
+        payload = events.DBEventPayload(
+            mock.Mock(), states=(mock.Mock(agent_type=agent_type),),
+            resource_id=agent_id)
+        sb_ovn = self.mech_driver.sb_ovn = mock.MagicMock()
+        sb_ovn.db_list_rows.side_effect = lambda table: mock.Mock(
+            execute=mock.Mock(return_value=rows[table]))
+        if not chassis_exists:
+            sb_ovn.chassis_del.return_value.execute.side_effect = (
+                idlutils.RowNotFound)
+        if not ch_private_exists:
+            sb_ovn.db_destroy.return_value.execute.side_effect = (
+                idlutils.RowNotFound)
+        with mock.patch.object(mech_driver.LOG, 'warning') as mock_warn:
+            self.mech_driver._delete_agent_chassis(
+                resources.AGENT, events.AFTER_DELETE, mock.ANY, payload)
+        if deleted and (chassis_exists or ch_private_exists):
+            sb_ovn.db_destroy.assert_called_once_with('Chassis_Private',
+                                                      chassis_name)
+            sb_ovn.chassis_del.assert_called_once_with(chassis_name)
+            self.assertEqual(
+                int(not chassis_exists) + int(not ch_private_exists),
+                mock_warn.call_count)
+        else:
+            sb_ovn.chassis_del.assert_not_called()
+            sb_ovn.db_destroy.assert_not_called()
+            self.assertEqual(int(deleted), mock_warn.call_count)
+
+    def test__delete_agent_chassis_controller(self):
+        self._test__delete_agent_chassis(ovn_const.OVN_CONTROLLER_AGENT)
+
+    def test__delete_agent_chassis_controller_gw(self):
+        self._test__delete_agent_chassis(ovn_const.OVN_CONTROLLER_GW_AGENT)
+
+    def test__delete_agent_chassis_non_uuid_chassis_name(self):
+        # The agent ID is derived from a non UUID formatted chassis name.
+        self._test__delete_agent_chassis(ovn_const.OVN_CONTROLLER_AGENT,
+                                         chassis_name='compute-0.example.com')
+
+    def test__delete_agent_chassis_no_chassis(self):
+        # Orphaned "Chassis_Private" register.
+        self._test__delete_agent_chassis(ovn_const.OVN_CONTROLLER_AGENT,
+                                         chassis_exists=False)
+
+    def test__delete_agent_chassis_no_chassis_private(self):
+        self._test__delete_agent_chassis(ovn_const.OVN_CONTROLLER_AGENT,
+                                         ch_private_exists=False)
+
+    def test__delete_agent_chassis_no_registers(self):
+        self._test__delete_agent_chassis(ovn_const.OVN_CONTROLLER_AGENT,
+                                         chassis_exists=False,
+                                         ch_private_exists=False)
+
+    def test__delete_agent_chassis_ovn_neutron_agent(self):
+        # The OVN Neutron agent shares the "Chassis_Private" register with
+        # the OVN controller agent; the register is not deleted.
+        self._test__delete_agent_chassis(ovn_const.OVN_NEUTRON_AGENT,
+                                         deleted=False)
+
+    def test__delete_agent_chassis_other_agent(self):
+        self._test__delete_agent_chassis(const.AGENT_TYPE_DHCP,
+                                         deleted=False)
+
 
 class OVNMechanismDriverTestCase(MechDriverSetupBase,
                                  test_plugin.Ml2PluginV2TestCase):

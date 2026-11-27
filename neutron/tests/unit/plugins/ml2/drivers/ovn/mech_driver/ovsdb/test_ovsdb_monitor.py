@@ -18,6 +18,7 @@ import os
 from unittest import mock
 import uuid
 
+from neutron_lib.exceptions import agent as agent_exc
 from neutron_lib.plugins import constants as n_const
 from neutron_lib.plugins import directory
 from oslo_utils import timeutils
@@ -1242,6 +1243,30 @@ class TestChassisEvent(base.BaseTestCase):
             self.event.ROW_UPDATE, new, old)
         self.assertFalse(self.nb_ovn.ha_chassis_group_add_chassis.called)
         self.assertFalse(self.nb_ovn.ha_chassis_group_del_chassis.called)
+
+
+class TestChassisAgentDownEvent(base.BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.driver = mock.MagicMock()
+        self.event = ovsdb_monitor.ChassisAgentDownEvent(self.driver)
+        self.row = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+    def test_run(self):
+        self.event.run(self.event.ROW_DELETE, self.row, None)
+        self.driver._plugin.update_agent.assert_called_once_with(
+            mock.ANY, utils.get_controller_agent_id(self.row.name),
+            {'agent': {'heartbeat_timestamp': datetime.datetime.min}})
+
+    def test_run_agent_deleted(self):
+        # Deleting an OVN controller agent deletes its Chassis_Private
+        # register too; the agent is not present when the event is handled.
+        self.driver._plugin.update_agent.side_effect = (
+            agent_exc.AgentNotFound(
+                id=utils.get_controller_agent_id(self.row.name)))
+        self.event.run(self.event.ROW_DELETE, self.row, None)
+        self.driver._plugin.update_agent.assert_called_once()
 
 
 class TestChassisOVNAgentWriteEvent(base.BaseTestCase):

@@ -44,6 +44,7 @@ from oslo_db import exception as os_db_exc
 from oslo_log import log
 from oslo_service import loopingcall
 from oslo_service import service as oslo_service
+from ovsdbapp.backend.ovs_idl import idlutils
 
 from neutron._i18n import _
 from neutron.api import wsgi
@@ -292,6 +293,9 @@ class OVNMechanismDriver(api.MechanismDriver):
         registry.subscribe(self._validate_allowed_address_pairs,
                            resources.ALLOWED_ADDRESS_PAIR,
                            events.BEFORE_CREATE)
+        registry.subscribe(self._delete_agent_chassis,
+                           resources.AGENT,
+                           events.AFTER_DELETE)
 
         # Handle security group/rule or address group notifications
         if self.sg_enabled:
@@ -735,6 +739,59 @@ class OVNMechanismDriver(api.MechanismDriver):
             self._ovn_client.delete_provnet_port(
                 segment['network_id'], segment,
                 payload.metadata[segment_service_db.FOR_NET_DELETE])
+
+    def _get_controller_agent_chassis_name(self, agent_id):
+        """Return the chassis name of an OVN controller agent, if present.
+
+        The agent ID is the chassis name if it is UUID formatted, otherwise
+        it is derived from it (see ``ovn_utils.get_controller_agent_id``).
+        The agent "chassis_name" configuration is not used because, if the
+        "Chassis" register does not exist, it is ``DeletedChassis.name``.
+        """
+        for table in ('Chassis_Private', 'Chassis'):
+            rows = self.sb_ovn.db_list_rows(table).execute(check_error=True)
+            for row in rows:
+                if ovn_utils.get_controller_agent_id(row.name) == agent_id:
+                    return row.name
+        return None
+
+    def _delete_agent_chassis(self, resource, event, trigger, payload):
+        """Delete the OVN SB registers of a deleted OVN controller agent.
+
+        The "Chassis_Private" register is deleted explicitly, also if the
+        "Chassis" register does not exist (orphaned "Chassis_Private");
+        otherwise the agent would be created again when the Neutron server
+        restarts. It is deleted before the "Chassis" register because
+        ``chassis_del`` deletes it too. A missing register is not expected
+        and is reported.
+
+        The registers are deleted after the agent: if the "ovn-controller"
+        process of the chassis is still running, it will create both
+        registers again, and the agent with them.
+        """
+        agent = payload.states[0]
+        if agent.agent_type not in ovn_const.OVN_CONTROLLER_TYPES:
+            return
+        agent_id = payload.resource_id
+        chassis_name = self._get_controller_agent_chassis_name(agent_id)
+        if not chassis_name:
+            LOG.warning('The OVN SB "Chassis" and "Chassis_Private" registers '
+                        'of the OVN controller agent %s do not exist',
+                        agent_id)
+            return
+        try:
+            self.sb_ovn.db_destroy('Chassis_Private', chassis_name).execute(
+                check_error=True)
+        except idlutils.RowNotFound:
+            LOG.warning('The OVN SB "Chassis_Private" register %s of the OVN '
+                        'controller agent %s does not exist', chassis_name,
+                        agent_id)
+        try:
+            self.sb_ovn.chassis_del(chassis_name).execute(check_error=True)
+        except idlutils.RowNotFound:
+            LOG.warning('The OVN SB "Chassis" register %s of the OVN '
+                        'controller agent %s does not exist', chassis_name,
+                        agent_id)
 
     def create_network_precommit(self, context):
         """Allocate resources for a new network.

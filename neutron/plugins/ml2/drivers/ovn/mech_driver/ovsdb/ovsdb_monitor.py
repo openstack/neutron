@@ -18,6 +18,7 @@ import datetime
 import netaddr
 from neutron_lib import constants as n_const
 from neutron_lib import context as neutron_context
+from neutron_lib.exceptions import agent as agent_exc
 from neutron_lib.plugins import constants
 from neutron_lib.plugins import directory
 from neutron_lib.plugins.ml2 import ovs_constants
@@ -453,10 +454,15 @@ class ChassisAgentDownEvent(ChassisAgentEvent):
         return hasattr(old, 'chassis') and not row.chassis
 
     def run(self, event, row, old):
-        self.driver._plugin.update_agent(
-            neutron_context.get_admin_context(),
-            n_agent.ControllerAgent.id_from_chassis_private(row),
-            {'agent': {'heartbeat_timestamp': datetime.datetime.min}})
+        agent_id = n_agent.ControllerAgent.id_from_chassis_private(row)
+        try:
+            self.driver._plugin.update_agent(
+                neutron_context.get_admin_context(), agent_id,
+                {'agent': {'heartbeat_timestamp': datetime.datetime.min}})
+        except agent_exc.AgentNotFound:
+            # The agent has been deleted; deleting an OVN controller agent
+            # deletes its "Chassis_Private" register too.
+            LOG.debug('Agent %s not found, it has been deleted', agent_id)
 
 
 class ChassisAgentWriteEvent(ChassisAgentEvent):
