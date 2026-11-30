@@ -328,8 +328,17 @@
       - openstack/octavia-tempest-plugin
       - openstack/ovn-octavia-provider
       - openstack/python-octaviaclient
+    # The amphora image is downloaded by prepare-amphora-image.yaml instead
+    # of being built, see
+    # https://bugs.launchpad.net/diskimage-builder/+bug/2175011.
+    pre-run: playbooks/prepare-amphora-image.yaml
     vars:
       enable_evpn: true
+      # The file name must stay "amphora-x64-haproxy.qcow2": devstack
+      # registers the Glance image under the file's basename and Octavia
+      # looks it up by $OCTAVIA_AMP_IMAGE_NAME. The path is set here because
+      # devstack consumes it through $OCTAVIA_AMP_IMAGE_FILE.
+      amphora_image_file: /var/tmp/amphora/amphora-x64-haproxy.qcow2
       # Lists are replaced (not merged) when inheriting, so the parent's
       # neutron-tempest-plugin must be repeated here.
       tempest_plugins:
@@ -353,23 +362,33 @@
         OVN_EVPN_BGP_LOCAL_INTERFACE: br-bgp-0
         OVN_EVPN_LOCAL_IP: "{{ evpn_loopback_ip }}"
         OVN_EVPN_VXLAN_PORT: "{{ evpn_vxlan_port }}"
-        # Octavia API and driver agent only (no amphora management network,
-        # flavor or image): only the OVN provider is used.
-        OCTAVIA_NODE: api
-        DISABLE_AMP_IMAGE_BUILD: true
+        # All the Octavia services run on the controller, including the
+        # amphora management network and flavor, so both the OVN and the
+        # amphora providers can be tested. The image comes from
+        # prepare-amphora-image.yaml.
+        OCTAVIA_NODE: standalone
+        OCTAVIA_AMP_IMAGE_FILE: "{{ amphora_image_file }}"
       devstack_services:
         q-ovn-evpn: true
         octavia: true
         o-api: true
         o-da: true
-        o-cw: false
-        o-hm: false
+        o-cw: true
+        o-hm: true
       devstack_local_conf:
         post-config:
           $OCTAVIA_CONF:
             api_settings:
-              enabled_provider_drivers: 'ovn:OVN provider driver'
+              enabled_provider_drivers: 'ovn:OVN provider driver,amphora:Amphora provider driver'
               default_provider_driver: 'ovn'
+            haproxy_amphora:
+              connection_max_retries: 1200
+              build_active_retries: 300
+            amphora_agent:
+              forward_all_logs: True
+      zuul_copy_output:
+        '/var/log/octavia-amphora.log': logs
+        '/var/log/octavia-tenant-traffic.log': logs
     group-vars:
       tempest:
         tempest_test_regex: "\
@@ -385,6 +404,8 @@
                 load_balancer: True
               load_balancer:
                 provider: ovn
+                enabled_provider_drivers: 'ovn:OVN provider driver,amphora:Amphora provider driver'
+                check_timeout: 180
               neutron_plugin_options:
                 evpn_vtep_ip: 172.31.1.1
                 evpn_datapath_ip: 172.31.1.1
