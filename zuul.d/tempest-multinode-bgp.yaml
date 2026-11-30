@@ -83,7 +83,7 @@
 - job:
     name: neutron-ovn-bgp-tempest-multinode-base
     abstract: true
-    parent: neutron-tempest-plugin-ovn
+    parent: neutron-tempest-plugin-ovn-2026-2
     nodeset: neutron-five-node-resolute-bgp-v2
     timeout: 10800
     post-timeout: 9600

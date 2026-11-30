@@ -613,7 +613,7 @@
     name: neutron-ovn-tempest-plugin-ovs-master
     branches: ^master$
     description: Job testing Neutron tempest plugin with ovn driver and OVN master branch
-    parent: neutron-tempest-plugin-ovn
+    parent: neutron-tempest-plugin-ovn-2026-2
     vars:
       devstack_localrc:
         OVN_BUILD_FROM_SOURCE: True
@@ -624,7 +624,7 @@
     name: neutron-ovn-tempest-plugin-ovs-lts
     branches: ^master$
     description: Job testing Neutron tempest plugin with ovn driver and the latest OVN LTS branch
-    parent: neutron-tempest-plugin-ovn
+    parent: neutron-tempest-plugin-ovn-2026-2
     vars:
       devstack_localrc:
         OVN_BUILD_FROM_SOURCE: True
