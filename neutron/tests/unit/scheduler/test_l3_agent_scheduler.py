@@ -1328,6 +1328,47 @@ class L3DvrSchedulerTestCase(L3SchedulerBaseMixin,
                 self.adminContext, [subnet_id])
             self.assertEqual(r1['id'], router_id.pop())
 
+    def test_get_dvr_routers_to_remove_includes_only_new_related_routers(self):
+        # r1 and r2 are directly hosted on the deleted port's subnets, r3 and
+        # r4 are only related to them. Routers that are already in the first
+        # group must not be reported a second time as related routers.
+        deleted_port = {
+            'id': 'port1',
+            'device_owner': constants.DEVICE_OWNER_COMPUTE_PREFIX + 'nova',
+            portbindings.HOST_ID: 'host1',
+            'fixed_ips': [{'subnet_id': 'subnet1',
+                           'ip_address': '10.10.10.5'}]}
+        connected_routers = {'r1': ['r2', 'r3'], 'r2': ['r1', 'r4']}
+        agent = mock.Mock(id='agent1')
+
+        with mock.patch.object(
+                self.dut, 'get_dvr_routers_by_subnet_ids',
+                return_value={'r1', 'r2'}), \
+                mock.patch.object(
+                    self.dut, '_get_agent_by_type_and_host',
+                    return_value=agent), \
+                mock.patch.object(
+                    self.dut, '_get_other_dvr_router_ids_connected_router',
+                    side_effect=lambda ctx, r_id: connected_routers[r_id]), \
+                mock.patch.object(
+                    self.dut, '_check_for_rtr_serviceable_ports',
+                    return_value=False), \
+                mock.patch.object(
+                    self.dut, '_unbind_dvr_port_before_delete') as unbind, \
+                mock.patch.object(
+                    l3_dvrscheduler_db.rb_obj.RouterL3AgentBinding,
+                    'objects_exist', return_value=False):
+            removed = self.dut.get_dvr_routers_to_remove(
+                self.adminContext, deleted_port)
+
+        removed_router_ids = [info['router_id'] for info in removed]
+        self.assertCountEqual(['r1', 'r2', 'r3', 'r4'], removed_router_ids)
+        self.assertEqual(4, unbind.call_count)
+        for info in removed:
+            self.assertEqual({'host': 'host1', 'agent_id': 'agent1'},
+                             {k: v for k, v in info.items()
+                              if k != 'router_id'})
+
     def test_get_subnet_ids_on_router(self):
         dvr_port = {
                 'id': 'dvr_port1',
