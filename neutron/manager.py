@@ -224,12 +224,15 @@ class NeutronManager(metaclass=profiler.TracedMeta):
         directory.add_plugin(plugin_type, plugin_inst)
 
         # search for possible agent notifiers declared in service plugin
-        # (needed by agent management extension)
+        # (needed by agent management extension); unset (None) ones must not
+        # override the core plugin notifiers
         plugin = directory.get_plugin()
         if (hasattr(plugin, 'agent_notifiers') and
                 hasattr(plugin_inst, 'agent_notifiers')):
             plugin.agent_notifiers = {
-                **plugin.agent_notifiers, **plugin_inst.agent_notifiers}
+                **plugin.agent_notifiers,
+                **{agent_type: notifier for agent_type, notifier in
+                   plugin_inst.agent_notifiers.items() if notifier}}
 
         # disable incompatible extensions in core plugin if any
         utils.disable_extension_by_service_plugin(plugin, plugin_inst)

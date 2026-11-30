@@ -40,6 +40,11 @@ class CorePluginWithAgentNotifiers:
                        'dhcp': 'dhcp_agent_notifier'}
 
 
+class ServicePluginWithUnsetAgentNotifier(dummy_plugin.DummyServicePlugin):
+    agent_notifiers = {'l3': 'l3_svc_agent_notifier',
+                       'dhcp': None}
+
+
 class NeutronManagerTestCase(base.BaseTestCase):
 
     def setUp(self):
@@ -238,6 +243,20 @@ class NeutronManagerTestCase(base.BaseTestCase):
         manager.init()
         core_plugin = directory.get_plugin()
         self.assertEqual(expected, core_plugin.agent_notifiers)
+
+    def test_manager_keeps_core_agent_notifiers_unset_by_service_plugin(
+            self):
+        cfg.CONF.set_override("service_plugins",
+                              ["neutron.tests.unit.test_manager."
+                               "ServicePluginWithUnsetAgentNotifier"])
+        cfg.CONF.set_override("core_plugin",
+                              "neutron.tests.unit.test_manager."
+                              "CorePluginWithAgentNotifiers")
+        manager.init()
+        core_plugin = directory.get_plugin()
+        self.assertEqual({'l3': 'l3_svc_agent_notifier',
+                          'dhcp': 'dhcp_agent_notifier'},
+                         core_plugin.agent_notifiers)
 
     def test_load_class_for_provider(self):
         manager.NeutronManager.load_class_for_provider(
