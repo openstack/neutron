@@ -1497,6 +1497,62 @@ fixed_ips=ip_address%%3D%s&fixed_ips=ip_address%%3D%s&fixed_ips=subnet_id%%3D%s
                     self.assertNotIn(port1['port']['id'], port_ids)
                     self.assertIn(port2['port']['id'], port_ids)
 
+    def test_list_ports_empty_project_port_on_network_owned(self):
+        # A port with an empty project_id (e.g. router gateway, SNAT or HA
+        # interface ports) hosted on a network owned by the requesting
+        # project must remain visible to that project, exactly as with the
+        # OR(networks.project_id) scope filter.
+        ctx = context.get_admin_context()
+        with self.network(project_id='project_1') as network:
+            net_id = network['network']['id']
+            with self.subnet(network, project_id='project_1') as subnet:
+                with self.port(subnet, project_id='project_1') as port1:
+                    empty_port = self.plugin.create_port(
+                        ctx,
+                        {'port': {'name': 'empty-port',
+                                  'network_id': net_id,
+                                  'mac_address': constants.ATTR_NOT_SPECIFIED,
+                                  'fixed_ips': constants.ATTR_NOT_SPECIFIED,
+                                  'admin_state_up': True,
+                                  'device_id': 'device_id',
+                                  'device_owner': DEVICE_OWNER_COMPUTE,
+                                  'project_id': ''}})
+                    port_res = self._list_ports('json',
+                                                project_id='project_1')
+                    port_list = self.deserialize('json', port_res)['ports']
+                    port_ids = [p['id'] for p in port_list]
+                    self.assertEqual(2, len(port_list))
+                    self.assertIn(port1['port']['id'], port_ids)
+                    self.assertIn(empty_port['id'], port_ids)
+
+    def test_list_ports_pagination_project_scope_network_owner(self):
+        # Paginated, project-scoped GET /ports must still apply
+        # _port_filter_hook: the network owner sees other tenants' ports
+        # on networks it owns, not only ports with matching project_id.
+        if self._skip_native_pagination:
+            self.skipTest("Skip test for not implemented pagination feature")
+        with self.network(project_id='project_1') as network:
+            with self.subnet(network, project_id='project_1') as subnet:
+                with self.port(
+                        subnet, project_id='project_1',
+                        mac_address='00:00:00:00:00:01') as port1, \
+                        self.port(
+                            subnet, project_id='project_2',
+                            mac_address='00:00:00:00:00:02',
+                            is_admin=True) as port2, \
+                        self.port(
+                            subnet, project_id='project_1',
+                            mac_address='00:00:00:00:00:03') as port3:
+                    # All three must appear for project_1 (owner), across
+                    # pages.
+                    self._test_list_with_pagination(
+                        'port',
+                        (port1, port2, port3),
+                        ('mac_address', 'asc'),
+                        2,
+                        2,
+                        project_id='project_1')
+
     def test_list_ports_with_sort_native(self):
         if self._skip_native_sorting:
             self.skipTest("Skip test for not implemented sorting feature")

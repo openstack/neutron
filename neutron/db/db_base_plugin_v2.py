@@ -44,10 +44,10 @@ from oslo_db import exception as os_db_exc
 from oslo_log import log as logging
 from oslo_utils import excutils
 from oslo_utils import uuidutils
-from sqlalchemy import and_
 from sqlalchemy import exc as sql_exc
 from sqlalchemy import func
 from sqlalchemy import not_
+from sqlalchemy import or_
 
 from neutron._i18n import _
 from neutron.api.rpc.agentnotifiers import l3_rpc_agent_api
@@ -115,19 +115,25 @@ def _update_subnetpool_dict(orig_pool, new_pool):
     return updated
 
 
-def _port_query_hook(context, original_model, query):
-    # Apply the port query only in non-admin and non-advsvc context
-    if ndb_utils.model_query_scope_is_project(context, original_model):
-        query = query.join(models_v2.Network,
-                           models_v2.Network.id == models_v2.Port.network_id)
-    return query
-
-
 def _port_filter_hook(context, original_model, conditions):
-    # Apply the port filter only in non-admin and non-advsvc context
+    # Apply the port filter only in non-admin and non-advsvc context.
+    # Replace the default project scope with the equivalent ports-only
+    # predicate: ports owned by the project, plus any port hosted on a
+    # network owned by the project. This keeps the exact visibility
+    # semantics of the previous OR(networks.project_id == project)
+    # condition (including ports with an empty project_id on shared
+    # networks) while allowing the optimizer to use both port indexes
+    # instead of scanning all networks.
     if ndb_utils.model_query_scope_is_project(context, original_model):
-        conditions |= and_(
-            models_v2.Network.project_id == context.project_id)
+        network_ids = [nid[0] for nid in context.session.query(
+            models_v2.Network.id).filter(
+            models_v2.Network.project_id == context.project_id).all()]
+        if network_ids:
+            conditions = or_(
+                models_v2.Port.project_id == context.project_id,
+                models_v2.Port.network_id.in_(network_ids))
+        else:
+            conditions = models_v2.Port.project_id == context.project_id
     return conditions
 
 
@@ -182,7 +188,7 @@ class NeutronDbPluginV2(db_base_plugin_common.DbBasePluginCommon,
         model_query.register_hook(
             models_v2.Port,
             "port",
-            query_hook=_port_query_hook,
+            query_hook=None,
             filter_hook=_port_filter_hook,
             result_filters=None)
         model_query.register_hook(
