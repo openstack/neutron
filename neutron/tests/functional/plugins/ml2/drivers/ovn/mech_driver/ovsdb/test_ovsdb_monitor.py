@@ -863,6 +863,60 @@ class TestNBDbMonitor(base.TestOVNFunctionalBase):
         self.assertNotIn(
             deleted_ch, {hc.chassis_name for hc in hcg.ha_chassis})
 
+    def test_ha_chassis_group_late_chassis_create_event(self):
+        """Delayed Chassis ROW_CREATE must not lower HA_Chassis priorities.
+
+        The SB IDL event thread can lag behind the main thread. By the
+        time ``ChassisEvent`` processes a gateway Chassis ``ROW_CREATE``,
+        the OVN L3 scheduler may have already added the Chassis to the
+        router ``HA_Chassis_Group`` with its own priority.
+        ``handle_ha_chassis_group_changes()`` must not re-add an already
+        present Chassis with a lower priority (ovsdbapp
+        ``ha_chassis_group_add_chassis`` overwrites the priority of an
+        existing member).
+        """
+        physnet = 'physnet_late_chassis_event'
+        num_chassis = 3
+        for idx in range(num_chassis):
+            self.add_fake_chassis(
+                'host-late-event-%s' % idx, azs=[],
+                physical_nets=[physnet],
+                enable_chassis_as_gw=True)
+
+        net_args = {external_net.EXTERNAL: True,
+                    provider_net.NETWORK_TYPE: 'flat',
+                    provider_net.PHYSICAL_NETWORK: physnet}
+        net = self._make_network(self.fmt, 'ext-late-event', True,
+                                 as_admin=True,
+                                 arg_list=tuple(net_args.keys()), **net_args)
+        self._create_subnet(self.fmt, net['network']['id'], '120.2.0.0/24')
+        router = self.l3_plugin.create_router(
+            self.context,
+            {'router': {'name': uuidutils.generate_uuid(),
+                        'admin_state_up': True,
+                        'project_id': self._project_id,
+                        'external_gateway_info': {
+                            'network_id': net['network']['id']}}})
+        ovn_r_name = ovn_utils.ovn_name(router['id'])
+
+        hcg = self.nb_api.lookup('HA_Chassis_Group', ovn_r_name)
+        priorities = {hc.chassis_name: hc.priority for hc in hcg.ha_chassis}
+        self.assertEqual(num_chassis, len(priorities))
+
+        # Replay a delayed "ROW_CREATE" of each Chassis, as the SB IDL
+        # thread would deliver it after the scheduler has already added
+        # the Chassis to the HA_Chassis_Group.
+        chassis_event = ovsdb_monitor.ChassisEvent(self.mech_driver)
+        for chassis_name in priorities:
+            chassis_row = self.sb_api.lookup('Chassis', chassis_name)
+            chassis_event.handle_ha_chassis_group_changes(
+                chassis_event.ROW_CREATE, chassis_row, mock.Mock())
+
+        hcg = self.nb_api.lookup('HA_Chassis_Group', ovn_r_name)
+        self.assertEqual(priorities,
+                         {hc.chassis_name: hc.priority
+                          for hc in hcg.ha_chassis})
+
     def test_ha_chassis_group_router_event_physnet(self):
         """Regression test for LP#2158987.
 
