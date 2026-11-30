@@ -1160,6 +1160,57 @@ class TestMl2RevivedAgentsBindPorts(Ml2PluginV2TestCase):
             constants.AGENT_TYPE_OVS, [port],
             should_bind_ports=False)
 
+    def test__retry_binding_revived_agents_get_network_once_per_network(self):
+        plugin = directory.get_plugin()
+        context = mock.Mock()
+        agent = {
+            'agent_status': agent_consts.AGENT_REVIVED,
+            'admin_state_up': True,
+            'agent_type': constants.AGENT_TYPE_OVS}
+        host = "test_host"
+        net_1 = uuidutils.generate_uuid()
+        net_2 = uuidutils.generate_uuid()
+        binding = mock.MagicMock(
+            vif_type=portbindings.VIF_TYPE_BINDING_FAILED, host=host)
+        ports = []
+        for network_id in (net_1, net_2, net_1, net_1, net_2):
+            ports.append(mock.MagicMock(
+                id=uuidutils.generate_uuid(), network_id=network_id,
+                bindings=[binding]))
+
+        with mock.patch(
+            'neutron.objects.ports.Port.get_ports_by_binding_type_and_host',
+            return_value=ports
+        ), mock.patch.object(
+            plugin, 'get_network', side_effect=lambda ctx, net_id: {
+                'id': net_id}
+        ) as get_network, mock.patch(
+            'neutron.plugins.ml2.db.get_binding_level_objs',
+            return_value=None
+        ), mock.patch(
+            'neutron.plugins.ml2.driver_context.PortContext'
+        ) as port_context, mock.patch.object(
+            plugin, '_bind_port_if_needed'
+        ) as bind_port_if_needed:
+
+            plugin._retry_binding_revived_agents(
+                resources.AGENT, events.AFTER_UPDATE, plugin,
+                events.DBEventPayload(
+                    context=context, metadata={'host': host},
+                    states=(agent,), desired_state=agent))
+
+            # Each network must be fetched only once, in order of first use.
+            get_network.assert_has_calls(
+                [mock.call(context, net_1), mock.call(context, net_2)])
+            self.assertEqual(2, get_network.call_count)
+            # All the ports must still be bound, each one with the
+            # network it belongs to.
+            self.assertEqual(len(ports), bind_port_if_needed.call_count)
+            used_networks = [call.args[3]['id']
+                             for call in port_context.call_args_list]
+            self.assertEqual([net_1, net_2, net_1, net_1, net_2],
+                             used_networks)
+
 
 class TestMl2PortsV2(test_plugin.TestPortsV2, Ml2PluginV2TestCase):
 
