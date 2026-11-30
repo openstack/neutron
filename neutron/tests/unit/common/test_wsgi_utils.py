@@ -15,6 +15,8 @@ import tempfile
 import types
 from unittest import mock
 
+from oslo_config import cfg
+
 from neutron.common import wsgi_utils
 from neutron.tests import base
 
@@ -378,3 +380,55 @@ class TestInitApiWorker(base.BaseTestCase):
             self.assertRaises(RuntimeError, wsgi_utils.init_api_worker)
         self.get_start_time.assert_not_called()
         self.is_first.assert_not_called()
+
+    def test_container_init_ppid_without_uwsgi_skip_check(self):
+        # With [DEFAULT] api_skip_container_pid_check = true and an
+        # ephemeral, container-internal temporary directory, the
+        # PID-keyed temp files cannot survive a container restart and
+        # the election is correct; the check can be skipped.
+        with mock.patch('os.getppid', return_value=1), \
+                mock.patch.dict('sys.modules', uwsgi=None), \
+                mock.patch.object(wsgi_utils, '_skip_container_pid_check',
+                                  return_value=True):
+            wsgi_utils.init_api_worker()
+        self._assert_initialized()
+
+    def test_container_init_ppid_uwsgi_without_start_time_skip_check(self):
+        with mock.patch('os.getppid', return_value=1), \
+                mock.patch.dict('sys.modules', uwsgi=self._uwsgi({})), \
+                mock.patch.object(wsgi_utils, '_skip_container_pid_check',
+                                  return_value=True):
+            wsgi_utils.init_api_worker()
+        self._assert_initialized()
+
+    def test_container_init_ppid_without_uwsgi_default_fails(self):
+        # Default (option not set / false): the check still applies.
+        with mock.patch('os.getppid', return_value=1), \
+                mock.patch.dict('sys.modules', uwsgi=None), \
+                mock.patch.object(wsgi_utils, '_skip_container_pid_check',
+                                  return_value=False):
+            self.assertRaises(RuntimeError, wsgi_utils.init_api_worker)
+        self.get_start_time.assert_not_called()
+        self.is_first.assert_not_called()
+
+
+class TestSkipContainerPidCheck(base.BaseTestCase):
+
+    # NOTE: the core options, including
+    # ``[DEFAULT] api_skip_container_pid_check``, are registered by
+    # ``neutron.tests.base.DietTestCase.setUp``.
+
+    def test_default_is_false(self):
+        self.assertFalse(cfg.CONF.api_skip_container_pid_check)
+        self.assertFalse(wsgi_utils._skip_container_pid_check())
+
+    def test_option_override(self):
+        self.config(api_skip_container_pid_check=True)
+        self.assertTrue(wsgi_utils._skip_container_pid_check())
+
+    def test_option_not_registered_returns_false(self):
+        # The option is not registered in this config (e.g. a tool or
+        # a test context that did not load the core options): the
+        # check must not be skipped.
+        conf = cfg.ConfigOpts()
+        self.assertFalse(wsgi_utils._skip_container_pid_check(conf))

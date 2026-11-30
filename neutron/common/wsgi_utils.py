@@ -16,6 +16,7 @@
 import os
 import tempfile
 
+from oslo_config import cfg
 from oslo_log import log as logging
 from oslo_utils import timeutils
 
@@ -241,6 +242,30 @@ def is_first_api_worker() -> bool:
     return _elect_first_wsgi_worker()
 
 
+def _skip_container_pid_check(conf=None) -> bool:
+    """Return whether the container PID 1 check should be skipped.
+
+    Reads the ``[DEFAULT] api_skip_container_pid_check`` configuration
+    option, guarded with a ``NoSuchOptError`` catch so this module can be
+    imported and used in contexts (e.g. tests, tools) that have not
+    registered the core options.
+
+    :param conf: config object to read the option from; defaults to the
+                 global ``cfg.CONF``.
+    :returns: True if the deployment asserts that the temporary directory
+              used by the API workers is internal to the container
+              (ephemeral, not shared, not persistent), making the
+              PID-keyed election reliable across restarts even when the
+              parent process is always PID 1.
+    """
+    if conf is None:
+        conf = cfg.CONF
+    try:
+        return conf.api_skip_container_pid_check
+    except cfg.NoSuchOptError:
+        return False
+
+
 def init_api_worker() -> None:
     """Determine the API worker start time and election status up front.
 
@@ -258,10 +283,18 @@ def init_api_worker() -> None:
     start time is used. That deployment is only supported under uWSGI with
     ``start-time = %t`` configured; otherwise this fails explicitly.
 
+    That check can be skipped with ``[DEFAULT]
+    api_skip_container_pid_check = true`` for deployments where the
+    temporary directory is internal to the container (ephemeral and not
+    shared): in that case a container restart implies a fresh temporary
+    directory and the election and start time are correctly re-initialized
+    on every boot.
+
     :raises RuntimeError: if the start time and first worker cannot be
                           reliably determined.
     """
     if (os.getppid() == _CONTAINER_INIT_PID and
+            not _skip_container_pid_check() and
             (_uwsgi_start_time() is None or
              _uwsgi_is_first_worker() is None)):
         raise RuntimeError(_(

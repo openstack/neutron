@@ -191,6 +191,23 @@ core_opts = [
     cfg.StrOpt('api_paste_config', default='api-paste.ini',
                help=_('File name for the paste.deploy config for API '
                       'service')),
+    cfg.BoolOpt('api_skip_container_pid_check', default=False,
+                help=_('Skip the container PID 1 check performed during '
+                       'the API worker initialization. When the Neutron '
+                       'API runs in a container without a host PID '
+                       'namespace (without ``--pid=host`` or '
+                       '``hostPID: true``) and is not served by uWSGI '
+                       '(with the ``start-time = %t`` option), the API '
+                       'workers refuse to start because the API start '
+                       'time and the first API worker election, keyed by '
+                       'the parent PID (PID 1), cannot be reliably '
+                       'determined. This check can be skipped only when '
+                       'the temporary directory used by the API workers '
+                       'is internal to the container. WARNING: enabling this '
+                       'option when the temporary directory persists '
+                       'container restarts or is shared between containers '
+                       'will produce a stale API start time and no first API '
+                       'worker after a restart.')),
 ]
 
 core_cli_opts = [
