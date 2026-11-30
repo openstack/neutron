@@ -944,9 +944,9 @@ class Dnsmasq(DhcpLocalProcess):
         filename = self.get_conf_file_name('host')
 
         LOG.debug('Building host file: %s', filename)
-        dhcp_enabled_subnet_ids = [s.id for s in
+        dhcp_enabled_subnet_ids = {s.id for s in
                                    self._get_all_subnets(self.network)
-                                   if s.enable_dhcp]
+                                   if s.enable_dhcp}
         # NOTE(ihrachyshka): the loop should not log anything inside it, to
         # avoid potential performance drop when lots of hosts are dumped
         for host_tuple in self._iter_hosts(merge_addr6_list=True):
