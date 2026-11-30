@@ -383,6 +383,33 @@ class TestDhcpRpcCallback(base.BaseTestCase):
                           port_id='foo_port_id',
                           port=port)
 
+    def _create_dhcp_port(self):
+        port = {'port': {'network_id': 'foo_network_id',
+                         'device_id': 'foo_device_id',
+                         'fixed_ips': [{'subnet_id': 'foo_subnet_id'}]}}
+        return self.callbacks.create_dhcp_port(mock.Mock(), host='foo_host',
+                                               port=port)
+
+    def test_create_dhcp_port(self):
+        self.plugin.get_ports.return_value = []
+        self._create_dhcp_port()
+        self.plugin.get_ports.assert_called_once_with(
+            mock.ANY, filters={'network_id': ['foo_network_id'],
+                               'device_id': ['foo_device_id']})
+        self.utils.assert_called_once_with(self.plugin, mock.ANY, mock.ANY)
+
+    def test_create_dhcp_port_already_exists(self):
+        existing = {'id': 'foo_port_id'}
+        self.plugin.get_ports.return_value = [existing]
+        self.assertEqual(existing, self._create_dhcp_port())
+        self.utils.assert_not_called()
+
+    def test_create_dhcp_port_with_agent_not_hosting_network(self):
+        self.mock_agent_hosting_network.return_value = False
+        self.assertRaises(rpc_dispatcher.ExpectedException,
+                          self._create_dhcp_port)
+        self.utils.assert_not_called()
+
     def test__is_dhcp_agent_hosting_network(self):
         self.agent_hosting_network_p.stop()
         agent = mock.Mock()
