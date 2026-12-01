@@ -39,11 +39,13 @@ from neutron.tests.functional.resources.ovsdb import events
 class TestRouter(base.TestOVNFunctionalBase):
     def setUp(self, **kwargs):
         super().setUp(**kwargs)
+        self.host1 = uuidutils.generate_uuid()
+        self.host2 = uuidutils.generate_uuid()
         self.chassis1 = self.add_fake_chassis(
-            'ovs-host1', physical_nets=['physnet1', 'physnet3'],
+            self.host1, physical_nets=['physnet1', 'physnet3'],
             enable_chassis_as_gw=True, azs=[], wait_for_agent=True)
         self.chassis2 = self.add_fake_chassis(
-            'ovs-host2', physical_nets=['physnet2', 'physnet3'],
+            self.host2, physical_nets=['physnet2', 'physnet3'],
             enable_chassis_as_gw=True, azs=[], wait_for_agent=True)
         self.physnet_used = ['physnet1', 'physnet2', 'physnet3']
         self.cr_lrp_pb_event = events.WaitForCrLrpPortBindingEvent()
@@ -137,7 +139,7 @@ class TestRouter(base.TestOVNFunctionalBase):
         for i in range(begin, begin + n):
             chassis_added.append(
                 self.add_fake_chassis(
-                    'ovs-host%s' % i,
+                    uuidutils.generate_uuid(),
                     name=f'chassis-{i:02d}',
                     physical_nets=physical_nets,
                     other_config={
@@ -180,7 +182,7 @@ class TestRouter(base.TestOVNFunctionalBase):
         ovn_conf.cfg.CONF.set_override(
             'reset_crashed_chassis_priority', enabled, group='ovn')
         chassis = [self.chassis1, self.chassis2, self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet3'],
+            uuidutils.generate_uuid(), physical_nets=['physnet3'],
             enable_chassis_as_gw=True, azs=[])]
         ext_net = self._create_ext_network(
             'ext-failover', 'flat', 'physnet3', None,
@@ -241,10 +243,10 @@ class TestRouter(base.TestOVNFunctionalBase):
     def test_gateway_chassis_on_router_gateway_port(self, az_hints):
         ch_name_list = [
             self.add_fake_chassis(
-                'ovs-host1', physical_nets=['physnet50'],
+                uuidutils.generate_uuid(), physical_nets=['physnet50'],
                 enable_chassis_as_gw=True, azs=az_hints),
             self.add_fake_chassis(
-                'ovs-host2', physical_nets=['physnet50'],
+                uuidutils.generate_uuid(), physical_nets=['physnet50'],
                 enable_chassis_as_gw=True, azs=az_hints),
         ]
         ext2 = self._create_ext_network(
@@ -320,14 +322,14 @@ class TestRouter(base.TestOVNFunctionalBase):
         # but only chassis1 is having enable-chassis-as-gw.
         # Test if chassis1 is selected as candidate or not.
         self.chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet1'], azs=[])
+            uuidutils.generate_uuid(), physical_nets=['physnet1'], azs=[])
         self._check_gateway_chassis_candidates([self.chassis1])
 
     def test_gateway_chassis_with_cms_and_no_bridge_mappings(self):
         # chassis1 is having proper bridge mappings.
         # chassis3 is having enable-chassis-as-gw, but no bridge mappings.
         self.chassis3 = self.add_fake_chassis(
-            'ovs-host3',
+            uuidutils.generate_uuid(),
             other_config={'ovn-cms-options': 'enable-chassis-as-gw'})
         ovn_client = self.l3_plugin._ovn_client
         ext1 = self._create_ext_network(
@@ -352,10 +354,10 @@ class TestRouter(base.TestOVNFunctionalBase):
         # but only chassis3's azs is ['ovn'].
         # Test if chassis3 is selected as candidate or not.
         self.chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet1'],
+            uuidutils.generate_uuid(), physical_nets=['physnet1'],
             azs=['ovn'], enable_chassis_as_gw=True)
         self.chassis4 = self.add_fake_chassis(
-            'ovs-host4', physical_nets=['physnet1'],
+            uuidutils.generate_uuid(), physical_nets=['physnet1'],
             azs=['ovn2'], enable_chassis_as_gw=True)
         self._check_gateway_chassis_candidates([self.chassis3],
                                                router_az_hints=['ovn'])
@@ -366,10 +368,11 @@ class TestRouter(base.TestOVNFunctionalBase):
         # AvailabilityZoneNotFound. after create will delete if.
         # add chassis4 is having azs [ovn2], not match routers az_hints [ovn]
         self.chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet1'], enable_chassis_as_gw=True)
+            uuidutils.generate_uuid(), physical_nets=['physnet1'],
+            enable_chassis_as_gw=True)
         self.chassis4 = self.add_fake_chassis(
-            'ovs-host4', physical_nets=['physnet1'], enable_chassis_as_gw=True,
-            azs=['ovn2'])
+            uuidutils.generate_uuid(), physical_nets=['physnet1'],
+            enable_chassis_as_gw=True, azs=['ovn2'])
         ovn_client = self.l3_plugin._ovn_client
         ext1 = self._create_ext_network(
             'ext1', 'vlan', 'physnet1', 1, "10.0.0.1", "10.0.0.0/24")
@@ -565,9 +568,9 @@ class TestRouter(base.TestOVNFunctionalBase):
         ovn_client._ovn_scheduler = l3_sched.OVNGatewayLeastLoadedScheduler()
 
         ch_list = [self.chassis1, self.chassis2]
-        for idx in range(3, num_chassis + 1):
+        for _ in range(3, num_chassis + 1):
             ch_list.append(self.add_fake_chassis(
-                f'ovs-host{idx}', physical_nets=['physnet3'],
+                uuidutils.generate_uuid(), physical_nets=['physnet3'],
                 enable_chassis_as_gw=True, azs=[]))
 
         # Create external network.
@@ -881,7 +884,7 @@ class TestRouter(base.TestOVNFunctionalBase):
             self.assertTrue(self.cr_lrp_pb_event.wait(name))
             self.sb_api.lsp_bind(name, self.chassis1).execute(check_error=True)
         n_utils.wait_until_true(lambda: all(
-            binding_matches(port['id'], 'ovs-host1',
+            binding_matches(port['id'], self.host1,
                             n_consts.PORT_STATUS_ACTIVE) for port in ports))
         name = ovn_utils.ovn_cr_lrouter_port_name(gateway_id)
         if delete_chassis:
@@ -891,11 +894,11 @@ class TestRouter(base.TestOVNFunctionalBase):
             self.sb_api.lsp_unbind(name).execute(check_error=True)
         n_utils.wait_until_true(lambda: all(
             binding_matches(
-                port['id'], 'ovs-host1', n_consts.PORT_STATUS_DOWN
+                port['id'], self.host1, n_consts.PORT_STATUS_DOWN
                 if port['id'] == gateway_id else n_consts.PORT_STATUS_ACTIVE)
             for port in ports))
 
-        host = 'ovs-host1' if multiple_gateways else 'ovs-host2'
+        host = self.host1 if multiple_gateways else self.host2
         chassis = self.chassis1 if multiple_gateways else self.chassis2
         self.sb_api.lsp_bind(name, chassis).execute(check_error=True)
         n_utils.wait_until_true(lambda: all(
@@ -1153,8 +1156,8 @@ class TestRouter(base.TestOVNFunctionalBase):
     def test_gateway_chassis_rebalance(self):
         ovn_client = self.l3_plugin._ovn_client
         chassis4 = self.add_fake_chassis(
-            'ovs-host4', physical_nets=['physnet4'], other_config={
-                'ovn-cms-options': 'enable-chassis-as-gw'})
+            uuidutils.generate_uuid(), physical_nets=['physnet4'],
+            other_config={'ovn-cms-options': 'enable-chassis-as-gw'})
         ovn_client._ovn_scheduler = l3_sched.OVNGatewayLeastLoadedScheduler()
         ext1 = self._create_ext_network(
             'ext1', 'flat', 'physnet4', None, "30.0.0.1", "30.0.0.0/24")
@@ -1169,13 +1172,14 @@ class TestRouter(base.TestOVNFunctionalBase):
 
         # Add another chassis as a gateway chassis
         chassis5 = self.add_fake_chassis(
-            'ovs-host5', physical_nets=['physnet4'], other_config={
-                'ovn-cms-options': 'enable-chassis-as-gw'})
+            uuidutils.generate_uuid(), physical_nets=['physnet4'],
+            other_config={'ovn-cms-options': 'enable-chassis-as-gw'})
         # Add a node as compute node. Compute node wont be
         # used to schedule the router gateway ports therefore
         # priority values wont be changed. Therefore chassis4 would
         # still have priority 2
-        self.add_fake_chassis('ovs-host6', physical_nets=['physnet4'])
+        self.add_fake_chassis(
+            uuidutils.generate_uuid(), physical_nets=['physnet4'])
 
         # Chassis4 should have all ports at Priority 2
         self.l3_plugin.schedule_unhosted_gateways()
@@ -1195,10 +1199,10 @@ class TestRouter(base.TestOVNFunctionalBase):
     def test_gateway_chassis_rebalance_max_chassis(self):
         chassis_list = []
         # spawn 6 chassis and check if port has MAX_CHASSIS candidates.
-        for i in range(0, ovn_const.MAX_GW_CHASSIS + 1):
+        for _ in range(0, ovn_const.MAX_GW_CHASSIS + 1):
             chassis_list.append(
                 self.add_fake_chassis(
-                    'ovs-host%s' % i, physical_nets=['physnet1'],
+                    uuidutils.generate_uuid(), physical_nets=['physnet1'],
                     other_config={'ovn-cms-options': 'enable-chassis-as-gw'}))
 
         ext1 = self._create_ext_network(
@@ -1415,10 +1419,11 @@ class TestRouter(base.TestOVNFunctionalBase):
         self.assertIn(router['id'], router_ids)
 
     def test_list_routers_on_l3_agent_no_routers(self):
-        ch_event = ovn_test_utils.WaitForChassisCreate('ovs-host3')
+        host3 = uuidutils.generate_uuid()
+        ch_event = ovn_test_utils.WaitForChassisCreate(host3)
         self.sb_api.idl.notify_handler.watch_event(ch_event)
         chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet3'],
+            host3, physical_nets=['physnet3'],
             enable_chassis_as_gw=True, azs=[], wait_for_agent=True)
         ch_event.wait()
         result = self.l3_plugin.list_routers_on_l3_agent(
@@ -1430,10 +1435,11 @@ class TestRouter(base.TestOVNFunctionalBase):
             'ext1', 'flat', 'physnet3', None, "20.0.0.1", "20.0.0.0/24")
         gw_info = {'network_id': ext['network']['id']}
         router = self._create_router('router1', gw_info=gw_info)
-        ch_event = ovn_test_utils.WaitForChassisCreate('ovs-host3')
+        host3 = uuidutils.generate_uuid()
+        ch_event = ovn_test_utils.WaitForChassisCreate(host3)
         self.sb_api.idl.notify_handler.watch_event(ch_event)
         chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet3'],
+            host3, physical_nets=['physnet3'],
             enable_chassis_as_gw=True, azs=[], wait_for_agent=True)
         ch_event.wait()
 
@@ -1499,12 +1505,13 @@ class TestRouter(base.TestOVNFunctionalBase):
 
     def test_update_router_in_l3_agent_not_hosted(self):
         router = self._create_router_with_gw_chassis()
-        ch_event = ovn_test_utils.WaitForChassisCreate('ovs-host3')
+        host3 = uuidutils.generate_uuid()
+        ch_event = ovn_test_utils.WaitForChassisCreate(host3)
         self.sb_api.idl.notify_handler.watch_event(ch_event)
         # The chassis is NOT a gateway chassis. It cannot be assigned to
         # a router.
         chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet3'],
+            host3, physical_nets=['physnet3'],
             enable_chassis_as_gw=False, azs=[], wait_for_agent=True)
         ch_event.wait()
         self.assertRaises(
@@ -1543,12 +1550,13 @@ class TestRouter(base.TestOVNFunctionalBase):
 
     def test_remove_router_from_l3_agent_not_hosted(self):
         router = self._create_router_with_gw_chassis()
-        ch_event = ovn_test_utils.WaitForChassisCreate('ovs-host3')
+        host3 = uuidutils.generate_uuid()
+        ch_event = ovn_test_utils.WaitForChassisCreate(host3)
         self.sb_api.idl.notify_handler.watch_event(ch_event)
         # The chassis is NOT a gateway chassis. It cannot be assigned to
         # a router.
         chassis3 = self.add_fake_chassis(
-            'ovs-host3', physical_nets=['physnet3'],
+            host3, physical_nets=['physnet3'],
             enable_chassis_as_gw=False, azs=[], wait_for_agent=True)
         ch_event.wait()
         self.assertRaises(
