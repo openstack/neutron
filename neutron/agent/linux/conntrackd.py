@@ -165,7 +165,8 @@ class ConntrackdManager:
 
             # Synchronize connection tracking state with peer
             cmd = ['conntrackd', '-C', config_path, '-n']
-            utils.execute(cmd, run_as_root=True, check_exit_code=True)
+            utils.execute(cmd, run_as_root=True, check_exit_code=True,
+                          privsep_exec=True)
 
         pm = self.get_process(callback=callback,
                               pre_cmd_callback=pre_cmd_callback,
@@ -200,7 +201,7 @@ class ConntrackdManager:
         # First try to stop conntrackd by using its own control command
         config_path = self.get_conffile_path()
         cmd = ['conntrackd', '-C', config_path, '-k']
-        utils.execute(cmd, run_as_root=True)
+        utils.execute(cmd, run_as_root=True, privsep_exec=True)
 
         try:
             common_utils.wait_until_true(lambda: not pm.active,
