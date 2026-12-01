@@ -83,6 +83,19 @@ uWSGI with the ``start-time = %t`` option set. Other WSGI servers (for example
 ``mod_wsgi``) are not supported in this scenario, and the Neutron API workers
 will fail to start if these conditions are not met.
 
+There is one exception: deployments where the temporary directory used by the
+API workers is internal to the container, i.e. ephemeral and not shared with
+other containers nor on persistent storage. In such a container, a restart
+always provides a fresh temporary directory, so the PID-keyed files used for
+the API start time and the first API worker election cannot survive a restart
+and are correctly re-initialized on every boot. These deployments can set
+``api_skip_container_pid_check = true`` in the ``[DEFAULT]`` section to skip
+the container PID 1 check and run the Neutron API under any WSGI server.
+WARNING: do not enable this option when the temporary directory persists
+container restarts or is shared between containers; in that case the API
+start time would be stale and no first API worker would be elected after a
+restart.
+
 
 Start Neutron RPC server
 ------------------------
