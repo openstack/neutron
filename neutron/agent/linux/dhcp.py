@@ -1794,7 +1794,7 @@ class DeviceManager:
                             "not us %(host)s, deleting",
                             {'port': port.id,
                              'network': network.id,
-                             'hostid': host_id,
+                             'host_id': host_id,
                              'host': self.conf.host})
                 try:
                     self.unplug(dev_name, network)
