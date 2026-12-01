@@ -224,6 +224,21 @@ class TestSvdFunctional(base.BaseNetlinkTestCase):
         vni_output = self._bridge_cmd('vni', 'show', 'dev', self._vx)
         self.assertIn(str(vni), vni_output)
 
+    def test_add_vni_in_default_vrf(self):
+        svd = self._create_svd()
+        vni = self._vni()
+        vid = self._vid()
+        svi_name = self._svi_name(vid)
+        lo_name = evpn_const.EVPN_AD_IFNAME % {'vni': vni}
+        svd.add_vni(svi_name, lo_name, vni, vid, None, self.SVI_MAC,
+                    self.BR_MTU)
+        self.addCleanup(svd.del_vni, svi_name, lo_name, vni, vid)
+
+        svi_output = agent_utils.execute(
+            ['ip', 'link', 'show', 'dev', svi_name],
+            run_as_root=True, privsep_exec=True)
+        self.assertNotIn(' master ', svi_output)
+
     def test_add_vni_vrf_not_found(self):
         brvxlan = self._create_svd()
         vni = self._vni()
