@@ -864,7 +864,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         changes on a given router port.
          """
         db_lrport_nets = db_router_port['networks']
-        if db_lrport_nets != lrport_nets:
+        if set(db_lrport_nets) != set(lrport_nets):
             return True
 
         # Check for ipv6_ra_configs changes

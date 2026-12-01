@@ -1424,6 +1424,14 @@ class TestIsRouterPortChanged(test_mech_driver.OVNMechanismDriverTestCase):
         self.assertTrue(self.ovn_nb_synchronizer._is_router_port_changed(
             self.db_router_port, self.lrport_nets))
 
+    def test__is_router_port_changed_networks_in_another_order(self):
+        # The IDL returns the column sorted; the Neutron side comes from a set.
+        self.db_router_port['networks'] = ['2001:db8::206/64',
+                                           '172.24.4.26/24']
+        lrport_nets = ['172.24.4.26/24', '2001:db8::206/64']
+        self.assertFalse(self.ovn_nb_synchronizer._is_router_port_changed(
+            self.db_router_port, lrport_nets))
+
     def test__is_router_port_changed_ipv6_ra_configs_changed(self):
         self.db_router_port['ipv6_ra_configs']['mtu'] = '1500'
         self.assertTrue(self.ovn_nb_synchronizer._is_router_port_changed(
