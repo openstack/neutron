@@ -2064,7 +2064,9 @@ class BaseTestOVNL3RouterPluginMixin:
         hcg.ha_chassis = ha_chassis
         return hcg
 
-    def _make_port_binding(self, logical_port='cr-lrp-some-uuid'):
+    def _make_port_binding(self, logical_port=None):
+        logical_port = (logical_port or
+            utils.ovn_cr_lrouter_port_name(uuidutils.generate_uuid()))
         pb = mock.Mock()
         pb.logical_port = logical_port
         return pb

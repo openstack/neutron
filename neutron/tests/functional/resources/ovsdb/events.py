@@ -23,7 +23,6 @@ from neutron.common.ovn import constants as ovn_const
 
 class WaitForCrLrpPortBindingEvent(event.RowEvent):
     event_name = 'WaitForCrLrpPortBindingEvent'
-    PREFIX = 'cr-lrp-'
     TABLE = 'Port_Binding'
 
     def __init__(self, timeout=5):
@@ -33,7 +32,7 @@ class WaitForCrLrpPortBindingEvent(event.RowEvent):
             (self.ROW_CREATE, self.ROW_UPDATE), 'Port_Binding', None)
 
     def match_fn(self, event, row, old=None):
-        return row.logical_port.startswith(self.PREFIX)
+        return row.logical_port.startswith(ovn_const.CR_LRP_PREFIX)
 
     def run(self, event, row, old):
         self.logical_port_events[row.logical_port].set()

@@ -1546,11 +1546,12 @@ class TestPortBindingChassisEvent(base.BaseTestCase):
 
     def _make_pb_row(self, attrs=None):
         """Return a fake chassisredirect Port_Binding row."""
+        logical_port = utils.ovn_cr_lrouter_port_name('uuid')
         defaults = {
             'type': ovn_const.OVN_CHASSIS_REDIRECT,
             'external_ids': {
                 ovn_const.OVN_ROUTER_NAME_EXT_ID_KEY: 'neutron-router-id'},
-            'logical_port': 'cr-lrp-uuid',
+            'logical_port': logical_port,
             'chassis': [],
         }
         if attrs:

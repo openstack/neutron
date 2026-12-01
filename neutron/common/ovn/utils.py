@@ -266,10 +266,10 @@ def ovn_lrouter_port_name(id):
     return constants.LRP_PREFIX + '%s' % id
 
 
-def ovn_cr_lrouter_port_name(_id):
+def ovn_cr_lrouter_port_name(id):
     # The name of the OVN chassisredirect lrouter port entry will be
     # cr-lrp-<UUID>
-    return 'cr-lrp-%s' % _id
+    return constants.CR_LRP_PREFIX + '%s' % id
 
 
 def ovn_provnet_port_name(network_id):
