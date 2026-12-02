@@ -1,0 +1,8 @@
+---
+upgrade:
+  - |
+    The ID of an ``OVN Controller agent`` or ``OVN Controller Gateway agent``
+    whose OVN Chassis name (the OVS ``external_ids:system-id``) is not a UUID,
+    for example when it is set to the hostname, is now a UUID derived from the
+    Chassis name instead of the Chassis name itself. The ID of an agent whose
+    Chassis name is a UUID is unchanged.

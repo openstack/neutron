@@ -38,6 +38,7 @@ from sqlalchemy.dialects.mysql import dialect as mysql_dialect
 from neutron.agent.linux import utils
 from neutron.api import extensions as exts
 from neutron.api import wsgi
+from neutron.common.ovn import utils as ovn_utils
 from neutron.common import utils as n_utils
 from neutron.common import wsgi_utils
 from neutron.conf.agent import common as config
@@ -633,11 +634,12 @@ class TestOVNFunctionalBase(testlib_api.MySQLTestCaseMixin,
             chassis, if_exists=if_exists).execute(check_error=True)
         plugin = directory.get_plugin()
         ctx = n_context.get_admin_context()
+        agent_id = ovn_utils.get_controller_agent_id(chassis)
         try:
-            agent = plugin.get_agent(ctx, chassis)
+            agent = plugin.get_agent(ctx, agent_id)
             if agent['alive']:
                 n_utils.wait_until_true(
-                    lambda: not plugin.get_agent(ctx, chassis)['alive'],
+                    lambda: not plugin.get_agent(ctx, agent_id)['alive'],
                     timeout=15)
         except Exception:
             pass

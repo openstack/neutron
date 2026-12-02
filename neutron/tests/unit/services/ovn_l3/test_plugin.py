@@ -25,6 +25,7 @@ from neutron_lib.callbacks import resources
 from neutron_lib import constants
 from neutron_lib import context as n_context
 from neutron_lib import exceptions as n_exc
+from neutron_lib.exceptions import agent as agent_exc
 from neutron_lib.exceptions import availability_zone as az_exc
 from neutron_lib.exceptions import l3 as l3_exc
 from neutron_lib.plugins import constants as plugin_constants
@@ -2433,26 +2434,39 @@ class BaseTestOVNL3RouterPluginMixin:
 
         self.assertEqual({}, result)
 
+    @staticmethod
+    def _fake_gw_agent(chassis_name, host=None):
+        return {'id': utils.get_controller_agent_id(chassis_name),
+                'host': host or chassis_name,
+                'configurations': {'chassis_name': chassis_name}}
+
     @mock.patch.object(agents_db.AgentDbMixin, 'get_agents')
     def test_list_l3_agents_hosting_router_with_priorities(
             self, mock_get_agents):
         router_id = 'fake-router-id'
+        # The Chassis name can be a UUID or any other string.
+        chassis3 = uuidutils.generate_uuid()
         hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
         hc2 = mock.Mock(chassis_name='chassis-2', priority=3)
-        hc3 = mock.Mock(chassis_name='chassis-3', priority=1)
+        hc3 = mock.Mock(chassis_name=chassis3, priority=1)
         hcg = mock.Mock(ha_chassis=[hc1, hc2, hc3])
         self.l3_inst._nb_ovn.lookup.return_value = hcg
 
         fake_agents = [
-            {'id': 'chassis-1', 'host': 'chassis-1'},
-            {'id': 'chassis-2', 'host': 'chassis-2'},
-            {'id': 'chassis-3', 'host': 'chassis-3'},
+            self._fake_gw_agent('chassis-1'),
+            self._fake_gw_agent('chassis-2'),
+            self._fake_gw_agent(chassis3, host='chassis-3'),
         ]
         mock_get_agents.return_value = fake_agents
 
         result = self.l3_inst.list_l3_agents_hosting_router(
             self.admin_context, router_id)
 
+        mock_get_agents.assert_called_once_with(
+            self.admin_context,
+            filters={'id': [a['id'] for a in fake_agents],
+                     'agent_type': ovn_const.OVN_CONTROLLER_GW_AGENT})
+        self.assertEqual(chassis3, fake_agents[2]['id'])
         agents = result['agents']
         self.assertEqual(3, len(agents))
         priorities = {a['host']: a['ha_chassis_priority'] for a in agents}
@@ -2472,30 +2486,31 @@ class BaseTestOVNL3RouterPluginMixin:
 
     def test_update_router_in_l3_agent(self):
         router_id = 'fake-router-id'
-        agent_id = 'chassis-1'
+        agent = self._fake_gw_agent('chassis-1')
         hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
         hcg = mock.Mock(ha_chassis=[hc1])
         self.l3_inst._nb_ovn.lookup.return_value = hcg
 
         with mock.patch.object(self.l3_inst._plugin, 'get_agent',
-                               return_value={'id': agent_id}):
+                               return_value=agent):
             self.l3_inst.update_router_in_l3_agent(
-                self.admin_context, agent_id, router_id,
+                self.admin_context, agent['id'], router_id,
                 ha_chassis_priority=100)
 
         self.l3_inst._nb_ovn.ha_chassis_group_add_chassis.\
             assert_called_once_with(
-                utils.ovn_name(router_id), agent_id, priority=100)
+                utils.ovn_name(router_id), 'chassis-1', priority=100)
 
     def test_update_router_in_l3_agent_not_hosted(self):
         router_id = 'fake-router-id'
-        agent_id = 'chassis-99'
+        agent = self._fake_gw_agent('chassis-99')
+        agent_id = agent['id']
         hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
         hcg = mock.Mock(ha_chassis=[hc1])
         self.l3_inst._nb_ovn.lookup.return_value = hcg
 
         with mock.patch.object(self.l3_inst._plugin, 'get_agent',
-                               return_value={'id': agent_id}):
+                               return_value=agent):
             self.assertRaises(
                 l3agentscheduler.RouterNotHostedByL3Agent,
                 self.l3_inst.update_router_in_l3_agent,
@@ -2504,13 +2519,14 @@ class BaseTestOVNL3RouterPluginMixin:
 
     def test_update_router_in_l3_agent_invalid_priority(self):
         router_id = 'fake-router-id'
-        agent_id = 'chassis-1'
+        agent = self._fake_gw_agent('chassis-1')
+        agent_id = agent['id']
         hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
         hcg = mock.Mock(ha_chassis=[hc1])
         self.l3_inst._nb_ovn.lookup.return_value = hcg
 
         with mock.patch.object(self.l3_inst._plugin, 'get_agent',
-                               return_value={'id': agent_id}):
+                               return_value=agent):
             self.assertRaises(
                 n_exc.BadRequest,
                 self.l3_inst.update_router_in_l3_agent,
@@ -2525,18 +2541,89 @@ class BaseTestOVNL3RouterPluginMixin:
 
     def test_update_router_in_l3_agent_no_priority(self):
         router_id = 'fake-router-id'
-        agent_id = 'chassis-1'
+        agent = self._fake_gw_agent('chassis-1')
         hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
         hcg = mock.Mock(ha_chassis=[hc1])
         self.l3_inst._nb_ovn.lookup.return_value = hcg
 
         with mock.patch.object(self.l3_inst._plugin, 'get_agent',
-                               return_value={'id': agent_id}):
+                               return_value=agent):
             self.l3_inst.update_router_in_l3_agent(
-                self.admin_context, agent_id, router_id)
+                self.admin_context, agent['id'], router_id)
 
         self.l3_inst._nb_ovn.ha_chassis_group_add_chassis.\
             assert_not_called()
+
+    def test_get_l3_agent_chassis_name(self):
+        agent = self._fake_gw_agent('chassis-1')
+        with mock.patch.object(self.l3_inst._plugin, 'get_agent',
+                               return_value=agent):
+            self.assertEqual(
+                'chassis-1',
+                self.l3_inst._get_l3_agent_chassis_name(
+                    self.admin_context, agent['id']))
+
+    def test_get_l3_agent_chassis_name_agent_not_found(self):
+        agent_id = uuidutils.generate_uuid()
+        with mock.patch.object(
+                self.l3_inst._plugin, 'get_agent',
+                side_effect=agent_exc.AgentNotFound(id=agent_id)):
+            self.assertRaises(
+                l3agentscheduler.InvalidL3Agent,
+                self.l3_inst._get_l3_agent_chassis_name,
+                self.admin_context, agent_id)
+
+    def test_list_routers_on_l3_agent(self):
+        router_id = uuidutils.generate_uuid()
+        agent = self._fake_gw_agent('chassis-1')
+        lrp = mock.Mock(external_ids={
+            ovn_const.OVN_ROUTER_NAME_EXT_ID_KEY: utils.ovn_name(router_id)})
+        self.l3_inst._nb_ovn.get_all_chassis_gateway_bindings.return_value = {
+            'chassis-1': [('lrp-fake', 1)]}
+        self.l3_inst._nb_ovn.lookup.return_value = lrp
+
+        with mock.patch.object(self.l3_inst._plugin, 'get_agent',
+                               return_value=agent), \
+                mock.patch.object(self.l3_inst, 'get_routers',
+                                  return_value=[{'id': router_id}]) as m_gr:
+            result = self.l3_inst.list_routers_on_l3_agent(
+                self.admin_context, agent['id'])
+
+        self.l3_inst._nb_ovn.get_all_chassis_gateway_bindings.\
+            assert_called_once_with(chassis_candidate_list=['chassis-1'])
+        m_gr.assert_called_once_with(
+            self.admin_context, filters={'id': [router_id]})
+        self.assertEqual([{'id': router_id}], result['routers'])
+
+    def test_remove_router_from_l3_agent(self):
+        router_id = 'fake-router-id'
+        agent = self._fake_gw_agent('chassis-1')
+        hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
+        hcg = mock.Mock(ha_chassis=[hc1])
+        self.l3_inst._nb_ovn.lookup.return_value = hcg
+
+        with mock.patch.object(self.l3_inst._plugin, 'get_agent',
+                               return_value=agent):
+            self.l3_inst.remove_router_from_l3_agent(
+                self.admin_context, agent['id'], router_id)
+
+        self.l3_inst._nb_ovn.ha_chassis_group_del_chassis.\
+            assert_called_once_with(
+                utils.ovn_name(router_id), 'chassis-1', if_exists=True)
+
+    def test_remove_router_from_l3_agent_not_hosted(self):
+        router_id = 'fake-router-id'
+        agent = self._fake_gw_agent('chassis-99')
+        hc1 = mock.Mock(chassis_name='chassis-1', priority=5)
+        hcg = mock.Mock(ha_chassis=[hc1])
+        self.l3_inst._nb_ovn.lookup.return_value = hcg
+
+        with mock.patch.object(self.l3_inst._plugin, 'get_agent',
+                               return_value=agent):
+            self.assertRaises(
+                l3agentscheduler.RouterNotHostedByL3Agent,
+                self.l3_inst.remove_router_from_l3_agent,
+                self.admin_context, agent['id'], router_id)
 
     def test_ovn_l3_router_plugin_without_ovn_mech_driver(self):
         cfg.CONF.set_override('mechanism_drivers', [], group='ml2')

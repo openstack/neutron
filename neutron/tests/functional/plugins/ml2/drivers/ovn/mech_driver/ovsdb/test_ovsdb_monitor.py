@@ -1050,24 +1050,28 @@ class TestSBDbMonitor(base.TestOVNFunctionalBase, test_l3.L3NatTestCaseMixin):
 class TestAgentMonitor(base.TestOVNFunctionalBase):
     FAKE_CHASSIS_HOST = 'fake-chassis-host'
 
+    def _new_chassis_name(self):
+        return uuidutils.generate_uuid()
+
     def setUp(self):
         super().setUp()
         self.l3_plugin = directory.get_plugin(plugin_constants.L3)
         self.handler = self.sb_api.idl.notify_handler
         self.ctx = context.get_admin_context()
-        chassis_name = uuidutils.generate_uuid()
+        chassis_name = self._new_chassis_name()
         row_event = WaitForChassisPrivateCreateEvent(chassis_name)
         self.mech_driver.sb_ovn.idl.notify_handler.watch_event(row_event)
         self.chassis_name = self.add_fake_chassis(
             self.FAKE_CHASSIS_HOST, name=chassis_name,
             enable_chassis_as_gw=True)
+        self.agent_id = ovn_utils.get_controller_agent_id(self.chassis_name)
         self.assertTrue(row_event.wait())
         n_utils.wait_until_true(
             lambda: self._get_agent() is not None)
 
     def _get_agent(self):
         try:
-            return self.plugin.get_agent(self.ctx, self.chassis_name)
+            return self.plugin.get_agent(self.ctx, self.agent_id)
         except Exception:
             return None
 
@@ -1114,12 +1118,33 @@ class TestAgentMonitor(base.TestOVNFunctionalBase):
         agent = self._get_agent()
         self.assertTrue(agent['alive'])
 
+    def test_agent_id_and_chassis_name(self):
+        agent = self._get_agent()
+        self.assertTrue(uuidutils.is_uuid_like(agent['id']))
+        self.assertEqual(self.chassis_name,
+                         agent['configurations']['chassis_name'])
+
+    def test_agent_down_on_chassis_delete(self):
+        self.sb_api.chassis_del(self.chassis_name).execute(check_error=True)
+        n_utils.wait_until_true(
+            lambda: not self._get_agent()['alive'], timeout=15)
+
     def test_agent_delete(self):
         agents = self._get_agents()
         self.assertEqual(1, len(agents))
-        self.plugin.delete_agent(self.ctx, self.chassis_name)
+        self.plugin.delete_agent(self.ctx, self.agent_id)
         agents = self._get_agents()
         self.assertEqual(0, len(agents))
+
+
+class TestAgentMonitorNonUUIDChassisName(TestAgentMonitor):
+    """The OVN Chassis name (OVS "system-id") is not required to be a UUID.
+
+    Deployment tools commonly use the hostname.
+    """
+
+    def _new_chassis_name(self):
+        return 'compute-%s.example.org' % uuidutils.generate_uuid()[:8]
 
 
 class TestOvnIdlProbeInterval(base.TestOVNFunctionalBase):

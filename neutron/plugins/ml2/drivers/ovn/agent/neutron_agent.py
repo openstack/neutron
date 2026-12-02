@@ -100,7 +100,7 @@ class ControllerAgent(NeutronAgent):
 
     @staticmethod
     def id_from_chassis_private(chassis_private):
-        return chassis_private.name
+        return ovn_utils.get_controller_agent_id(chassis_private.name)
 
     @property
     def agent_id(self):

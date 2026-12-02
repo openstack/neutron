@@ -28,7 +28,6 @@ from neutron.common.ovn import constants as ovn_const
 
 
 LOG = logging.getLogger(__name__)
-OVN_MONITOR_UUID_NAMESPACE = uuid.UUID('fd7e0970-7164-11ed-80f0-00000003158a')
 
 
 class SbGlobalUpdateEvent(row_event.RowEvent):
@@ -155,8 +154,8 @@ class OVNNeutronAgent(service.Service):
             self._chassis_id = uuid.UUID(self.chassis)
         except ValueError:
             # OVS system-id could be a non UUID formatted string.
-            self._chassis_id = uuid.uuid5(OVN_MONITOR_UUID_NAMESPACE,
-                                          self._chassis)
+            self._chassis_id = uuid.uuid5(
+                ovn_const.OVN_CHASSIS_UUID_NAMESPACE, self._chassis)
         self._ovn_bridge = ovsdb.get_ovn_bridge(self.ovs_idl)
         LOG.info("Loaded chassis name %s (UUID: %s) and ovn bridge %s.",
                  self.chassis, self.chassis_id, self.ovn_bridge)

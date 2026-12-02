@@ -26,6 +26,7 @@ from neutron_lib import constants as n_const
 from neutron_lib import exceptions as n_exc
 from oslo_concurrency import processutils
 from oslo_config import cfg
+from oslo_utils import uuidutils
 import testtools
 
 from neutron.common.ovn import constants
@@ -47,6 +48,10 @@ foo 10.0.0.5
 RESOLV_DNS_SERVERS = ['10.0.0.1', '10.0.0.3', 'aef0::4']
 RESOLV_DNS_SERVERS_V4 = ['10.0.0.1', '10.0.0.3']
 RESOLV_DNS_SERVERS_V6 = ['aef0::4']
+# OVN Chassis names (the OVS "system-id") are not required to be UUIDs,
+# deployment tools commonly use the hostname.
+NON_UUID_CHASSIS_NAMES = ('compute-0', 'compute-0.example.org', 'ovs-host1',
+                          'not-a-uuid-0000-0000-0000-000000000000')
 
 
 class TestUtils(base.BaseTestCase):
@@ -462,6 +467,33 @@ class TestGateWayChassisValidity(base.BaseTestCase):
         self.assertTrue(utils.is_gateway_chassis_invalid(
             self.chassis_name, self.gw_chassis, self.physnet,
             self.chassis_physnets, az_hints, self.chassis_azs))
+
+
+class TestGetControllerAgentId(base.BaseTestCase):
+
+    def test_uuid_chassis_name(self):
+        chassis_name = uuidutils.generate_uuid()
+        self.assertEqual(chassis_name,
+                         utils.get_controller_agent_id(chassis_name))
+
+    def test_uuid_chassis_name_non_canonical(self):
+        chassis_name = uuidutils.generate_uuid()
+        for name in (chassis_name.upper(), '{%s}' % chassis_name,
+                     'urn:uuid:%s' % chassis_name,
+                     chassis_name.replace('-', '')):
+            self.assertEqual(chassis_name,
+                             utils.get_controller_agent_id(name))
+
+    def test_non_uuid_chassis_name(self):
+        agent_ids = set()
+        for chassis_name in NON_UUID_CHASSIS_NAMES:
+            agent_id = utils.get_controller_agent_id(chassis_name)
+            self.assertTrue(uuidutils.is_uuid_like(agent_id))
+            agent_ids.add(agent_id)
+        self.assertEqual(len(NON_UUID_CHASSIS_NAMES), len(agent_ids))
+        # The agent ID is stored in the Neutron DB, it must never change.
+        self.assertEqual('2102e1a7-da99-5b47-b01d-f836eb6be8c3',
+                         utils.get_controller_agent_id('compute-0'))
 
 
 class TestDHCPUtils(base.BaseTestCase):
