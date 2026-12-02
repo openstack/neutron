@@ -39,5 +39,5 @@ class ExceptionTranslationHook(hooks.PecanHook):
             LOG.info('%(action)s failed (client error): %(exc)s',
                      {'action': state.request.method, 'exc': exc})
         else:
-            LOG.exception('%s failed.', state.request.method)
+            LOG.error('%s failed.', state.request.method)
         return exc

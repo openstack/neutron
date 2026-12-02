@@ -82,8 +82,7 @@ RELATED_ACTION_MAP = {DELETE_ROUTER: DELETE_RELATED_ROUTER,
 ROUTER_PROCESS_THREADS = 32
 
 
-def log_verbose_exc(message, router_payload):
-    LOG.exception(message)
+def log_verbose_debug(router_payload):
     LOG.debug("Payload:\n%s",
               utils.DelayedStringRenderer(jsonutils.dumps,
                                           router_payload, indent=5))
@@ -812,16 +811,17 @@ class L3NATAgent(ha.AgentMixin,
             try:
                 self._process_router_if_compatible(router)
             except l3_exc.RouterNotCompatibleWithAgent as e:
-                log_verbose_exc(e.msg, router)
+                LOG.exception(e.msg)
+                log_verbose_debug(router)
                 # Was the router previously handled by this agent?
                 if router['id'] in self.router_info:
                     LOG.error("Removing incompatible router '%s'",
                               router['id'])
                     self._safe_router_removed(router['id'])
             except Exception:
-                log_verbose_exc(
-                    "Failed to process compatible router: %s" % update.id,
-                    router)
+                LOG.exception("Failed to process compatible router: %s",
+                              update.id)
+                log_verbose_debug(router)
                 process_result = False
         return process_result
 

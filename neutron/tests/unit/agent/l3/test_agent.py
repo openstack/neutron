@@ -2401,7 +2401,7 @@ class TestBasicRouterOperations(BasicRouterOperationsFramework):
         else:
             ri.delete = mock.Mock()
         calls.append(
-            mock.call('Failed to process compatible router: %s' %
+            mock.call('Failed to process compatible router: %s',
                       router['id']))
         ri.process = mock.Mock()
         ri.initialize = mock.Mock(side_effect=RuntimeError())

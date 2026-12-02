@@ -337,7 +337,7 @@ class TestDhcpAgent(base.BaseTestCase):
         # resync_throttle must be <= resync_interval, otherwise an
         # InvalidConfigurationOption exception would be raised with log
         # message.
-        with mock.patch.object(dhcp_agent.LOG, 'exception') as log:
+        with mock.patch.object(dhcp_agent.LOG, 'error') as log:
             with testtools.ExpectedException(
                     exceptions.InvalidConfigurationOption):
                 dhcp_agent.DhcpAgent(HOSTNAME)

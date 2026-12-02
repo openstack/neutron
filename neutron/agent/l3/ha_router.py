@@ -170,7 +170,7 @@ class HaRouter(router.RouterInfo):
         if not ha_port:
             msg = ("Unable to process HA router %s without HA port" %
                    self.router_id)
-            LOG.exception(msg)
+            LOG.error(msg)
             raise RuntimeError(msg)
         super().initialize(process_monitor)
 

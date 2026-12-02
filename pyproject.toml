@@ -369,7 +369,7 @@ exclude = "(?x)(^neutron/tests/$)"
 line-length = 79
 
 [tool.ruff.lint]
-select = ["C90", "E", "F", "G", "S", "UP", "W"]
+select = ["C90", "E", "F", "G", "LOG", "S", "UP", "W"]
 preview = true
 ignore = [
     "S104",  # Possible binding to all interfaces
