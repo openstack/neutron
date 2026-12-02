@@ -263,6 +263,7 @@ class DhcpRpcCallback:
         plugin = directory.get_plugin()
         plugin.delete_ports_by_device_id(context, device_id, network_id)
 
+    @oslo_messaging.expected_exceptions(exceptions.NetworkNotFound)
     @oslo_messaging.expected_exceptions(exceptions.IpAddressGenerationFailure)
     @db_api.retry_db_errors
     @resource_registry.mark_resources_dirty
@@ -281,11 +282,28 @@ class DhcpRpcCallback:
                   {'port': port,
                    'host': host})
 
+        plugin = directory.get_plugin()
+        network_id = port['port']['network_id']
+        if not self._is_dhcp_agent_hosting_network(plugin, context, host,
+                                                   network_id):
+            LOG.warning("The DHCP agent on %(host)s does not host the "
+                        "network %(net_id)s.", {"host": host,
+                                                "net_id": network_id})
+            raise exceptions.NetworkNotFound(net_id=network_id)
+
+        # An RPC retry after a timeout must not create a second port.
+        device_id = port['port'].get('device_id')
+        if device_id:
+            existing = plugin.get_ports(
+                context, filters={'network_id': [network_id],
+                                  'device_id': [device_id]})
+            if existing:
+                return existing[0]
+
         port['port']['device_owner'] = constants.DEVICE_OWNER_DHCP
         port['port'][portbindings.HOST_ID] = host
         if 'mac_address' not in port['port']:
             port['port']['mac_address'] = constants.ATTR_NOT_SPECIFIED
-        plugin = directory.get_plugin()
         return self._port_action(plugin, context, port, 'create_port')
 
     def _is_dhcp_agent_hosting_network(self, plugin, context, host,
