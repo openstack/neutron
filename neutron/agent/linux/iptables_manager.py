@@ -667,6 +667,10 @@ class IptablesManager:
         rules_index = self._find_rules_index(new_filter)
         new_filter[rules_index:rules_index] = our_chains_and_rules
 
+        # table.remove_rules is a list, so build a set for the lookups done
+        # for every line below.
+        rules_to_remove = set(table.remove_rules)
+
         def _weed_out_removes(line):
             # remove any rules or chains from the filter that were slated
             # for removal
@@ -676,8 +680,7 @@ class IptablesManager:
                     table.remove_chains.remove(chain)
                     return False
             else:
-                if line in table.remove_rules:
-                    table.remove_rules.remove(line)
+                if line in rules_to_remove:
                     return False
             # Leave it alone
             return True

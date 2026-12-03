@@ -513,6 +513,74 @@ class IptablesManagerBaseTestCase(base.BaseTestCase):
         self._extend_with_ip6tables_filter_end(expected_calls, filter_dump)
 
 
+class IptablesManagerModifyRulesTestCase(IptablesManagerBaseTestCase):
+
+    CURRENT_LINES = ['*filter',
+                     ':INPUT ACCEPT [0:0]',
+                     ':FORWARD ACCEPT [0:0]',
+                     '-A INPUT -j ACCEPT',
+                     '-A INPUT -p tcp -j DROP',
+                     '-A FORWARD -p udp -j DROP',
+                     'COMMIT']
+
+    def setUp(self):
+        super().setUp()
+        self.iptables = iptables_manager.IptablesManager()
+        self.table = self.iptables.ipv4['filter']
+
+    def _modify(self):
+        return self.iptables._modify_rules(
+            list(self.CURRENT_LINES), self.table, 'filter')
+
+    def test_remove_rules_are_dropped(self):
+        self.table.remove_rules = ['-A INPUT -p tcp -j DROP',
+                                   '-A FORWARD -p udp -j DROP']
+
+        new_lines = self._modify()
+
+        self.assertNotIn('-A INPUT -p tcp -j DROP', new_lines)
+        self.assertNotIn('-A FORWARD -p udp -j DROP', new_lines)
+        self.assertIn('-A INPUT -j ACCEPT', new_lines)
+
+    def test_remove_rules_not_present_are_ignored(self):
+        self.table.remove_rules = ['-A INPUT -p icmp -j DROP']
+
+        expected = self.iptables._modify_rules(
+            list(self.CURRENT_LINES),
+            iptables_manager.IptablesManager().ipv4['filter'], 'filter')
+
+        self.assertEqual(expected, self._modify())
+
+    def test_remove_rules_with_duplicates_are_dropped(self):
+        self.table.remove_rules = ['-A INPUT -p tcp -j DROP'] * 2
+
+        self.assertNotIn('-A INPUT -p tcp -j DROP', self._modify())
+
+    def test_remove_rules_and_chains_are_flushed(self):
+        self.table.remove_rules = ['-A INPUT -p tcp -j DROP',
+                                   '-A INPUT -p icmp -j DROP']
+        self.table.remove_chains = {'unknown'}
+
+        self._modify()
+
+        self.assertEqual([], self.table.remove_rules)
+        self.assertEqual(set(), self.table.remove_chains)
+
+    def test_remove_rules_are_not_searched_as_list(self):
+        # Looking up every line of the iptables dump in a list is O(n * m).
+        class NoListLookup(list):
+            def __contains__(self, item):
+                raise AssertionError('list lookup')
+
+            def remove(self, item):
+                raise AssertionError('list remove')
+
+        self.table.remove_rules = NoListLookup(
+            ['-A INPUT -p tcp -j DROP'])
+
+        self.assertNotIn('-A INPUT -p tcp -j DROP', self._modify())
+
+
 class IptablesManagerStateFulTestCase(IptablesManagerBaseTestCase):
     use_ipv6 = False
 
