@@ -745,6 +745,33 @@ class TestExtraGatewaysDb(testlib_api.SqlTestCase):
                 if call.args[0] == resources.ROUTER_GATEWAY and
                 call.args[1] in create_delete_events]
 
+    def test_update_external_gateways_precommit_distinguishes_removal(self):
+        gateway = {'network_id': self.ext_net_a_id, 'enable_snat': False}
+        with mock.patch.object(l3_extra_gws_db.registry,
+                               'publish') as mock_publish:
+            for gateways in ([gateway],
+                             [{'network_id': self.ext_net_a_id}],
+                             [gateway], []):
+                self.target_object.update_external_gateways(
+                    self.context, self.router.id,
+                    {'router': {'external_gateways': gateways}})
+
+        updates = [call.kwargs['payload']
+                   for call in mock_publish.call_args_list
+                   if call.args[:2] == (resources.ROUTER_GATEWAY,
+                                        events.PRECOMMIT_UPDATE)]
+        self.assertEqual([self.ext_net_a_id] * 3 + [None],
+                         [update.metadata['new_network_id']
+                          for update in updates])
+        self.assertEqual({}, updates[1].request_body)
+        self.assertEqual({}, updates[3].request_body)
+        self.assertFalse(updates[1].states[0]['external_gateway_info']
+                         ['enable_snat'])
+        self.assertFalse(updates[3].states[0]['external_gateway_info']
+                         ['enable_snat'])
+        self.assertTrue(updates[1].desired_state.enable_snat)
+        self.assertTrue(updates[3].desired_state.enable_snat)
+
     def test_add_external_gateways_multiple_notifies_router_gateway_events(
             self):
         '''Adding gateways must fire ROUTER_GATEWAY events for every port.

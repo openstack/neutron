@@ -1,0 +1,9 @@
+---
+other:
+  - |
+    ``ROUTER_GATEWAY`` ``PRECOMMIT_UPDATE`` callback payloads now include
+    ``new_network_id`` in their ``metadata``. Third-party L3 service providers
+    can distinguish gateway removal (``None``) from gateway creation or update,
+    even when ``request_body`` is empty.
+    See `bug 2190862 <https://bugs.launchpad.net/neutron/+bug/2190862>`_
+    for details.
