@@ -2966,12 +2966,24 @@ class Ml2Plugin(db_base_plugin_v2.NeutronDbPluginV2,
     @utils.transaction_guard
     @db_api.retry_if_session_inactive()
     def delete_port_binding(self, context, host, port_id):
-        ports_obj.PortBinding.delete_objects(context,
-                                             host=host,
-                                             port_id=port_id)
-        db.clear_binding_levels(context,
-                                port_id=port_id,
-                                host=host)
+        with db_api.CONTEXT_WRITER.using(context):
+            port_db = self._get_port(context, port_id)
+            original_port = self._make_port_dict(port_db)
+            ports_obj.PortBinding.delete_objects(context,
+                                                 host=host,
+                                                 port_id=port_id)
+            db.clear_binding_levels(context,
+                                    port_id=port_id,
+                                    host=host)
+            port_db.bump_revision()
+            context.session.flush()
+            context.session.refresh(port_db)
+            port = self._make_port_dict(port_db)
+        # Push the port so the agents' cache drops the deleted binding
+        registry.publish(resources.PORT, events.AFTER_UPDATE, self,
+                         payload=events.DBEventPayload(
+                             context, resource_id=port_id,
+                             states=(original_port, port)))
 
     @db_api.retry_if_session_inactive()
     def get_ports_by_vnic_type_and_host(self, context, **kwargs):

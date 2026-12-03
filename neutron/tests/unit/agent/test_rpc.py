@@ -384,6 +384,24 @@ class TestCacheBackedPluginApi(base.BaseTestCase):
                                              mock.ANY, 'host1')
         self.assertEqual('host2', entry['migrating_to'])
 
+    def test_get_device_details_inactive_source_binding_after_activation(self):
+        # The destination binding (host1) has been activated, the source
+        # binding (host2) is now INACTIVE and still points to host1. The
+        # destination agent must not consider the port as migrating away.
+        self._port.bindings.append(
+            ports.PortBinding(port_id=self._port_id,
+                              host='host2',
+                              status=constants.INACTIVE,
+                              profile={'migrating_to': 'host1'},
+                              vif_type='vif_type',
+                              vnic_type='vnic_type'))
+        self._api.remote_resource_cache.get_resource_by_id.side_effect = [
+            self._port, self._network]
+        entry = self._api.get_device_details(mock.ANY, self._port_id,
+                                             mock.ANY, 'host1')
+        self.assertIsNone(entry['migrating_to'])
+        self.assertEqual(self._port_id, entry['port_id'])
+
     def test_get_device_details_inactive_binding_same_host_no_migration(self):
         # An INACTIVE binding on the same host as the querying agent must not
         # be treated as a migration.

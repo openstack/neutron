@@ -356,11 +356,16 @@ class CacheBackedPluginApi(PluginApi):
         # If migrating_to is not set in the binding profile yet (race
         # with Nova), detect migration by the presence of an INACTIVE
         # binding on another host — the port is migrating there.
+        # Once the destination binding is activated, the source binding is
+        # left INACTIVE with "migrating_to" pointing to this host: the port
+        # is not migrating away in that case.
         if not migrating_to and port_obj.device_owner.startswith(
                 constants.DEVICE_OWNER_COMPUTE_PREFIX):
             inactive_binding = utils.get_port_binding_by_status_and_host(
                 port_obj.bindings, constants.INACTIVE)
-            if inactive_binding and inactive_binding.host != host:
+            if (inactive_binding and inactive_binding.host != host and
+                    (inactive_binding.profile or {}).get(
+                        'migrating_to') != host):
                 migrating_to = inactive_binding.host
 
         if (not migrating_to and port_obj.device_owner.startswith(
