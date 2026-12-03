@@ -126,7 +126,10 @@ class ChassisEvent(row_event.RowEvent):
                 ha_ch_del = self._get_ha_chassis_groups_within_azs(
                     old_azs - azs)
                 with self.driver.nb_ovn.transaction(check_error=True) as txn:
-                    for hcg in ha_ch_add:
+                    # Skip any chassis that are already members of the group.
+                    for hcg in (hcg for hcg in ha_ch_add if
+                                not any(chassis.chassis_name == row.name
+                                        for chassis in hcg.ha_chassis)):
                         min_priority = self._get_min_priority_in_hcg(hcg)
                         txn.add(
                             self.driver.nb_ovn.ha_chassis_group_add_chassis(
@@ -146,7 +149,10 @@ class ChassisEvent(row_event.RowEvent):
         if event == self.ROW_CREATE:
             ha_chassis_list = self._get_ha_chassis_groups_within_azs(azs)
             with self.driver.nb_ovn.transaction(check_error=True) as txn:
-                for hcg in ha_chassis_list:
+                # Skip any chassis that are already members of the group.
+                for hcg in (hcg for hcg in ha_chassis_list if
+                            not any(chassis.chassis_name == row.name
+                                    for chassis in hcg.ha_chassis)):
                     min_priority = self._get_min_priority_in_hcg(hcg)
                     txn.add(self.driver.nb_ovn.ha_chassis_group_add_chassis(
                         hcg.name, row.name, priority=min_priority))
