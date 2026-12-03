@@ -675,7 +675,8 @@ class IptablesManager:
             # remove any rules or chains from the filter that were slated
             # for removal
             if line.startswith(':'):
-                chain = line[1:]
+                # iptables-save declares chains as ':<name> <policy> [p:b]'
+                chain = line[1:].split(' ', 1)[0]
                 if chain in table.remove_chains:
                     table.remove_chains.remove(chain)
                     return False
