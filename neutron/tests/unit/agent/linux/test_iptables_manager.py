@@ -194,6 +194,104 @@ class IptablesTestCase(base.BaseTestCase):
             self.assertEqual('python_-m_unitte', binary_name)
 
 
+class IptablesTableRuleRemovalTestCase(base.BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.table = iptables_manager.IptablesTable()
+        self.table.add_chain('chain1')
+        self.table.add_chain('chain2')
+        self.table.add_chain('chain1', wrap=False)
+
+    def _rules(self):
+        return [(r.chain, r.rule, r.wrap, r.tag) for r in self.table.rules]
+
+    def test_empty_chain(self):
+        self.table.add_rule('chain1', '-j ACCEPT')
+        self.table.add_rule('chain2', '-j DROP')
+        self.table.add_rule('chain1', '-j DROP')
+        self.table.add_rule('chain2', '-j ACCEPT')
+
+        self.table.empty_chain('chain1')
+
+        self.assertEqual([('chain2', '-j DROP', True, None),
+                          ('chain2', '-j ACCEPT', True, None)],
+                         self._rules())
+
+    def test_empty_chain_removes_duplicate_rules(self):
+        for _i in range(3):
+            self.table.add_rule('chain1', '-j ACCEPT')
+        self.table.add_rule('chain2', '-j ACCEPT')
+
+        self.table.empty_chain('chain1')
+
+        self.assertEqual([('chain2', '-j ACCEPT', True, None)], self._rules())
+
+    def test_empty_chain_only_matching_wrap(self):
+        self.table.add_rule('chain1', '-j ACCEPT')
+        self.table.add_rule('chain1', '-j ACCEPT', wrap=False)
+
+        self.table.empty_chain('chain1', wrap=False)
+        self.assertEqual([('chain1', '-j ACCEPT', True, None)], self._rules())
+
+        self.table.empty_chain('chain1')
+        self.assertEqual([], self._rules())
+
+    def test_empty_chain_unknown_chain(self):
+        self.table.add_rule('chain1', '-j ACCEPT')
+
+        self.table.empty_chain('unknown')
+
+        self.assertEqual([('chain1', '-j ACCEPT', True, None)], self._rules())
+
+    def test_empty_chain_does_not_compare_rules(self):
+        # Removing rules one by one with list.remove() is O(n * m) because
+        # every removal rescans the list using IptablesRule.__eq__.
+        for i in range(5):
+            self.table.add_rule('chain1', '-j RULE%d' % i)
+            self.table.add_rule('chain2', '-j RULE%d' % i)
+
+        with mock.patch.object(iptables_manager.IptablesRule, '__eq__',
+                               side_effect=AssertionError('compared')):
+            self.table.empty_chain('chain1')
+
+        self.assertEqual(5, len(self.table.rules))
+
+    def test_clear_rules_by_tag(self):
+        self.table.add_rule('chain1', '-j ACCEPT', tag='tag1')
+        self.table.add_rule('chain1', '-j DROP')
+        self.table.add_rule('chain2', '-j ACCEPT', tag='tag2')
+        self.table.add_rule('chain2', '-j DROP', tag='tag1')
+
+        self.table.clear_rules_by_tag('tag1')
+
+        self.assertEqual([('chain1', '-j DROP', True, None),
+                          ('chain2', '-j ACCEPT', True, 'tag2')],
+                         self._rules())
+
+    def test_clear_rules_by_tag_keeps_identical_rule_with_other_tag(self):
+        # IptablesRule.__eq__ ignores the tag, so identical rules that only
+        # differ by tag must still be told apart.
+        self.table.add_rule('chain1', '-j ACCEPT')
+        self.table.add_rule('chain1', '-j ACCEPT', tag='tag1')
+        self.table.add_rule('chain1', '-j ACCEPT', tag='tag2')
+
+        self.table.clear_rules_by_tag('tag1')
+
+        self.assertEqual([('chain1', '-j ACCEPT', True, None),
+                          ('chain1', '-j ACCEPT', True, 'tag2')],
+                         self._rules())
+
+    def test_clear_rules_by_tag_no_tag(self):
+        self.table.add_rule('chain1', '-j ACCEPT')
+        self.table.add_rule('chain1', '-j DROP', tag='tag1')
+
+        self.table.clear_rules_by_tag(None)
+        self.table.clear_rules_by_tag('')
+
+        self.assertEqual(2, len(self.table.rules))
+
+
 class IptablesCommentsTestCase(base.BaseTestCase):
 
     def setUp(self):
