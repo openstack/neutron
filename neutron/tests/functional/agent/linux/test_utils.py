@@ -58,9 +58,11 @@ class TestGetRootHelperChildPid(functional_base.BaseSudoTestCase):
         Test creates following process tree:
           sudo +
                |
-               +--bash+
-                      |
-                      +--sleep 100
+               +--rootwrap +
+                           |
+                           +--bash+
+                                  |
+                                  +--sleep 100
 
         and tests that pid of `bash' command is returned.
         """

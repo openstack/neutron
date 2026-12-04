@@ -44,7 +44,7 @@ def get_keepalived_version():
         res = agent_utils.execute(cmd, addl_env=env, log_fail_as_error=False,
                                   return_stderr=True)
         # First line is the interesting one here from stderr
-        version_line = res[1].split('\n', maxsplit=1)[0]
+        version_line = res[1].split('\n')[0]
         # Version string is of form 'v2.0.19', must remove 'v'
         keepalived_version = versionutils.convert_version_to_tuple(
             version_line.split()[1].lstrip('v'))

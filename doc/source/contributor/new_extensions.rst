@@ -554,6 +554,25 @@ not explicitly set.
     <https://review.opendev.org/193668>`_?). Armando and Akihiro to discuss.
 
 
+Rootwrap Filters
+~~~~~~~~~~~~~~~~
+
+If a third-party repo needs a rootwrap filter for a command that is not used by
+Neutron core, then the filter shall be defined in the third-party repo.
+
+For example, to add a rootwrap filters for commands in repo ``networking-foo``:
+
+* In the repo, create the file:
+  ``etc/neutron/rootwrap.d/foo.filters``
+
+* In the repo's ``setup.cfg`` add the filters to data_files::
+
+    [files]
+    data_files =
+        etc/neutron/rootwrap.d =
+            etc/neutron/rootwrap.d/foo.filters
+
+
 Extending python-neutronclient
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
