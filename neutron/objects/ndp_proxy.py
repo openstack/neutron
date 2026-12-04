@@ -33,7 +33,7 @@ class NDPProxy(base.NeutronDbObject):
     db_model = models.NDPProxy
 
     primary_keys = ['id']
-    foreign_keys = {'Router': {'router_id': id}, 'Port': {'port_id': id}}
+    foreign_keys = {'Router': {'router_id': 'id'}, 'Port': {'port_id': 'id'}}
 
     fields = {
         'id': common_types.UUIDField(),
@@ -71,7 +71,7 @@ class RouterNDPProxyState(base.NeutronDbObject):
     VERSION = '1.0'
     db_model = models.RouterNDPProxyState
 
-    foreign_keys = {'Router': {'router_id': id}}
+    foreign_keys = {'Router': {'router_id': 'id'}}
     primary_keys = ['router_id']
 
     fields = {
