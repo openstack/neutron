@@ -13,6 +13,8 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from typing import cast
+
 from neutron_lib.api.definitions import external_net as extnet_apidef
 from neutron_lib.api.definitions import multiprovidernet as mpnet_apidef
 from neutron_lib.api.definitions import portbindings
@@ -40,6 +42,7 @@ from neutron.conf.plugins.ml2 import config
 from neutron.db import segments_db
 from neutron.objects import ports
 from neutron.plugins.ml2.common import exceptions as ml2_exc
+from neutron.plugins.ml2 import driver_context
 
 LOG = log.getLogger(__name__)
 
@@ -889,8 +892,14 @@ class MechanismManager(stevedore.named.NamedExtensionManager):
                        'vnic_type': binding.vnic_type,
                        'segments': context.network.network_segments})
 
-    def _bind_port_level(self, context, level, segments_to_bind,
-                         drivers=None, redoing_bottom=False) -> bool:
+    def _bind_port_level(
+        self,
+        context: driver_context.PortContext,
+        level: int,
+        segments_to_bind: list[dict[str, str | int | None]],
+        drivers: list[stevedore.extension.Extension] | None = None,
+        redoing_bottom: bool = False
+    ) -> bool:
         if drivers is None:
             drivers = self.ordered_mech_drivers
 
@@ -927,7 +936,7 @@ class MechanismManager(stevedore.named.NamedExtensionManager):
 
             try:
                 context._prepare_to_bind(segments_to_bind)
-                driver.obj.bind_port(context)
+                cast(api.MechanismDriver, driver.obj).bind_port(context)
                 segment = context._new_bound_segment
                 if segment:
                     pbl_obj = ports.PortBindingLevel(

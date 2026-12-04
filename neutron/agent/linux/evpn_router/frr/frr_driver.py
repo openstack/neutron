@@ -263,7 +263,7 @@ class FrrVtyshDriver(interface.EVPNRouterDriver):
             existing_asn == asn
         )
 
-    def _create_bgp_router(self, config: interface.EVPNRouterConfig):
+    def _create_bgp_router(self, config: interface.EVPNRouterConfig) -> None:
         if self._bgp_router_exist(config.asn, config.bgp_router_id):
             return
         add_bgp_router_cmd = self.cmd_builder.add_bgp_router_cmds(

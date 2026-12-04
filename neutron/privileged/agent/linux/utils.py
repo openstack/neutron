@@ -67,10 +67,12 @@ def read_file(_path: str) -> str:
 
 
 @privileged.default.entrypoint
-def write_to_tempfile(content: bytes,
-                      _path: str | None = None,
-                      suffix: str = '',
-                      prefix: str = 'tmp'):
+def write_to_tempfile(
+    content: bytes,
+    _path: str | None = None,
+    suffix: str = '',
+    prefix: str = 'tmp'
+) -> str:
     return fileutils.write_to_tempfile(content, path=_path, suffix=suffix,
                                        prefix=prefix)
 
