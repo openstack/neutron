@@ -91,6 +91,8 @@ from neutron_lib.api.definitions import rbac_address_scope
 from neutron_lib.api.definitions import rbac_security_groups
 from neutron_lib.api.definitions import rbac_subnetpool
 from neutron_lib.api.definitions import router_availability_zone as raz_def
+from neutron_lib.api.definitions import \
+    router_availability_zone_hints_writable as raz_writable_def
 from neutron_lib.api.definitions import router_enable_snat
 from neutron_lib.api.definitions import security_groups_default_statefulness
 from neutron_lib.api.definitions import security_groups_normalized_cidr
@@ -146,6 +148,7 @@ ML2_SUPPORTED_API_EXTENSIONS_OVN_L3 = [
     agent_def.ALIAS,
     az_def.ALIAS,
     raz_def.ALIAS,
+    raz_writable_def.ALIAS,
     constants.L3_AGENT_SCHEDULER_EXT_ALIAS,
     flavors.ALIAS,
     l3_agent_scheduler_ha_chassis_priority.ALIAS,

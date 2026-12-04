@@ -92,6 +92,8 @@ def _sync_ha_chassis_group(txn, nb_api, name, chassis_priority,
     if hcg:
         if not may_exist:
             raise RuntimeError(_('HA_Chassis_Group %s exists') % name)
+        for key, value in columns.get('external_ids', {}).items():
+            hcg.setkey('external_ids', key, value)
     else:
         hcg = txn.insert(nb_api._tables[table_name])
         hcg.name = name
@@ -620,6 +622,56 @@ class ScheduleNewGatewayCommand(command.BaseCommand):
                                          external_ids=external_ids)
             setattr(lrouter_port, 'ha_chassis_group',
                     ovsdbapp_utils.get_uuid(hcg))
+
+
+class RescheduleGatewayCommand(ScheduleNewGatewayCommand):
+    def run_idl(self, txn):
+        lrouter_port = self.api.lookup("Logical_Router_Port", self.g_name)
+        lrouter = self.api.lookup("Logical_Router", self.lrouter_name)
+
+        # Read current chassis binding and note the primary.
+        bound_chassis = self.api.get_gateway_chassis_binding(self.g_name)
+        primary = bound_chassis[0] if bound_chassis else None
+        candidates = self.ovn_client.get_candidates_for_scheduling(
+            self.physnet, availability_zone_hints=self.az_hints)
+
+        # Only keep existing chassis that are still valid candidates
+        # for the new availability zone hints.
+        valid_existing = [ch for ch in bound_chassis
+                          if ch in candidates]
+
+        chassis = self.scheduler.select(
+            self.api, self.sb_api, self.g_name, candidates=candidates,
+            existing_chassis=valid_existing,
+            target_lrouter=lrouter) or []
+
+        router_id = utils.get_neutron_name(self.lrouter_name)
+        if not chassis:
+            raise ovn_exc.NoGatewayChassisCandidates(
+                router_id=router_id,
+                az_hints=', '.join(self.az_hints) or 'none',
+                physnet=self.physnet)
+
+        if primary and primary != chassis[0]:
+            if primary in chassis:
+                # Primary is still a valid candidate, preserve it to
+                # avoid an unnecessary network flap.
+                index = chassis.index(primary)
+                chassis[0], chassis[index] = chassis[index], chassis[0]
+
+        chassis_priority = utils.get_chassis_priority(chassis)
+        external_ids = {
+            ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: ','.join(self.az_hints),
+            ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: router_id,
+        }
+        hcg = _sync_ha_chassis_group(
+            txn, self.api, self.lrouter_name, chassis_priority,
+            may_exist=True, external_ids=external_ids)
+        hcg_uuid = ovsdbapp_utils.get_uuid(hcg)
+        if not getattr(lrouter_port, 'ha_chassis_group', []):
+            LOG.warning('Gateway %s had no HA_Chassis_Group, assigning %s',
+                        self.g_name, hcg_uuid)
+        setattr(lrouter_port, 'ha_chassis_group', hcg_uuid)
 
 
 class LrDelCommand(ovn_nb_commands.LrDelCommand):

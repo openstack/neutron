@@ -36,6 +36,7 @@ from oslo_utils import uuidutils
 
 from neutron.api.v2 import router as api_router
 from neutron.common.ovn import constants as ovn_const
+from neutron.common.ovn import exceptions as ovn_exc
 from neutron.common.ovn import utils
 from neutron.conf.plugins.ml2.drivers import driver_type as driver_type_conf
 from neutron.conf.plugins.ml2.drivers.ovn import ovn_conf as config
@@ -2403,6 +2404,428 @@ class BaseTestOVNL3RouterPluginMixin:
             self.l3_inst.validate_availability_zones(
                 self.context, 'router', []))
         mock_list_azs.assert_not_called()
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
+    @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
+                'update_router')
+    def test_update_router_az_hints_reschedule(self, ur, getv4nets):
+        """AZ hints change triggers gateway rescheduling."""
+        new_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        new_router['availability_zone_hints'] = ['az1']
+        ur.return_value = new_router
+        self.get_router.return_value = self.fake_router_with_ext_gw
+        ovn_router = fake_resources.FakeOVNRouter.from_neutron_router(
+            self.fake_router_with_ext_gw)
+        ovn_router.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY] = 'az0'
+        self.l3_inst._nb_ovn.get_lrouter.return_value = ovn_router
+        self._get_network.return_value = self.fake_ext_network
+
+        payload = self._create_payload_for_router_update(
+            self.fake_router_with_ext_gw, new_router)
+        self.ovn_drv._process_router_update(resources.ROUTER,
+                                            events.AFTER_UPDATE,
+                                            self, payload)
+
+        self.l3_inst._nb_ovn.reschedule_gateway.assert_called_once()
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
+    @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
+                'update_router')
+    def test_update_router_az_hints_no_candidates_conflict(self, ur,
+                                                           getv4nets):
+        """AZ hints change with no candidates raises Conflict."""
+        new_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        new_router['availability_zone_hints'] = ['az-nonexistent']
+        ur.return_value = new_router
+        self.get_router.return_value = self.fake_router_with_ext_gw
+        ovn_router = fake_resources.FakeOVNRouter.from_neutron_router(
+            self.fake_router_with_ext_gw)
+        ovn_router.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY] = 'az0'
+        self.l3_inst._nb_ovn.get_lrouter.return_value = ovn_router
+        self._get_network.return_value = self.fake_ext_network
+        transaction = self.l3_inst._nb_ovn.transaction.return_value
+        transaction.__exit__.side_effect = ovn_exc.NoGatewayChassisCandidates(
+            router_id=self.fake_router_with_ext_gw['id'],
+            az_hints='az-nonexistent', physnet='physnet1')
+
+        payload = self._create_payload_for_router_update(
+            self.fake_router_with_ext_gw, new_router)
+        self.assertRaises(
+            ovn_exc.NoGatewayChassisCandidates,
+            self.ovn_drv._process_router_update,
+            resources.ROUTER, events.AFTER_UPDATE, self, payload)
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
+    @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
+                'update_router')
+    def test_update_router_az_hints_no_change_no_reschedule(self, ur,
+                                                            getv4nets):
+        """AZ hints not changed should not trigger rescheduling."""
+        new_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        new_router['availability_zone_hints'] = ['az0']
+        ur.return_value = new_router
+        self.get_router.return_value = self.fake_router_with_ext_gw
+        ovn_router = fake_resources.FakeOVNRouter.from_neutron_router(
+            self.fake_router_with_ext_gw)
+        ovn_router.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY] = 'az0'
+        self.l3_inst._nb_ovn.get_lrouter.return_value = ovn_router
+        self._get_network.return_value = self.fake_ext_network
+
+        payload = self._create_payload_for_router_update(
+            self.fake_router_with_ext_gw, new_router)
+        self.ovn_drv._process_router_update(resources.ROUTER,
+                                            events.AFTER_UPDATE,
+                                            self, payload)
+
+        self.l3_inst._nb_ovn.reschedule_gateway.assert_not_called()
+
+    @mock.patch('neutron.common.ovn.utils.sync_ha_chassis_group_router')
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_physnet')
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
+    @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
+                'update_router')
+    def test_update_router_az_hints_tunnelled_network(self, ur, getv4nets,
+                                                      mock_get_physnet,
+                                                      mock_sync_hcg):
+        """AZ hints change on tunnelled network calls sync_ha_chassis_group."""
+        new_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        new_router['availability_zone_hints'] = ['az1']
+        ur.return_value = new_router
+        self.get_router.return_value = self.fake_router_with_ext_gw
+        ovn_router = fake_resources.FakeOVNRouter.from_neutron_router(
+            self.fake_router_with_ext_gw)
+        ovn_router.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY] = 'az0'
+        self.l3_inst._nb_ovn.get_lrouter.return_value = ovn_router
+        self._get_network.return_value = self.fake_network
+        # Return None to simulate a tunnelled network (no physnet)
+        mock_get_physnet.return_value = None
+
+        payload = self._create_payload_for_router_update(
+            self.fake_router_with_ext_gw, new_router)
+        self.ovn_drv._process_router_update(resources.ROUTER,
+                                            events.AFTER_UPDATE,
+                                            self, payload)
+
+        mock_sync_hcg.assert_called_once()
+        self.l3_inst._nb_ovn.reschedule_gateway.assert_not_called()
+
+    @mock.patch('neutron.common.ovn.utils.sync_ha_chassis_group_router')
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_physnet')
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
+    @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
+                'update_router')
+    def test_update_router_az_hints_mixed_gateway_networks(
+            self, ur, getv4nets, mock_get_physnet, mock_sync_hcg):
+        """AZ hints change with tunnelled and physnet gateway ports.
+
+        The router HA_Chassis_Group is synchronized once for all the
+        tunnelled gateway ports, and the gateway ports in a physical network
+        are rescheduled even if they come after a tunnelled one.
+        """
+        new_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        new_router['availability_zone_hints'] = ['az1']
+        ur.return_value = new_router
+        self.get_router.return_value = self.fake_router_with_ext_gw
+        ovn_router = fake_resources.FakeOVNRouter.from_neutron_router(
+            self.fake_router_with_ext_gw)
+        ovn_router.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY] = 'az0'
+        self.l3_inst._nb_ovn.get_lrouter.return_value = ovn_router
+        self._get_network.return_value = self.fake_network
+        gw_ports = []
+        for port_id in ('gw-port-tun-1', 'gw-port-phys', 'gw-port-tun-2'):
+            gw_port = copy.deepcopy(self.fake_ext_gw_port)
+            gw_port['id'] = port_id
+            gw_ports.append(gw_port)
+        self._get_router_gw_ports.return_value = gw_ports
+        mock_get_physnet.side_effect = [None, 'physnet1', None]
+
+        payload = self._create_payload_for_router_update(
+            self.fake_router_with_ext_gw, new_router)
+        self.ovn_drv._process_router_update(resources.ROUTER,
+                                            events.AFTER_UPDATE,
+                                            self, payload)
+
+        mock_sync_hcg.assert_called_once()
+        self.l3_inst._nb_ovn.reschedule_gateway.assert_called_once_with(
+            utils.ovn_lrouter_port_name('gw-port-phys'), mock.ANY,
+            utils.ovn_name(self.fake_router_with_ext_gw['id']), mock.ANY,
+            'physnet1', ['az1'])
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
+                'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
+    @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
+                'update_router')
+    def test_update_router_no_gw_no_reschedule(self, ur, getv4nets):
+        """Router without GW should not trigger rescheduling on AZ change."""
+        new_router = copy.deepcopy(self.fake_router)
+        new_router['availability_zone_hints'] = ['az1']
+        ur.return_value = new_router
+        self.get_router.return_value = self.fake_router
+        ovn_router = fake_resources.FakeOVNRouter.from_neutron_router(
+            self.fake_router)
+        ovn_router.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY] = 'az0'
+        self.l3_inst._nb_ovn.get_lrouter.return_value = ovn_router
+        self._get_router_gw_ports.return_value = []
+
+        payload = self._create_payload_for_router_update(
+            self.fake_router, new_router)
+        self.ovn_drv._process_router_update(resources.ROUTER,
+                                            events.AFTER_UPDATE,
+                                            self, payload)
+
+        self.l3_inst._nb_ovn.reschedule_gateway.assert_not_called()
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.mech_driver.'
+                'OVNMechanismDriver.list_availability_zones')
+    def test_validate_router_az_update_no_candidates_conflict(
+            self, mock_list_azs):
+        """PRECOMMIT_UPDATE rejects AZ change when no candidates exist."""
+        mock_list_azs.return_value = {'az0': {'name': 'az0'}}
+        self._get_network.return_value = self.fake_ext_network
+        self.mock_candidates.return_value = []
+
+        request_body = {'availability_zone_hints': ['az0']}
+        payload = events.DBEventPayload(
+            self.context,
+            request_body=request_body,
+            states=(self.fake_router_with_ext_gw,),
+            resource_id=self.fake_router_with_ext_gw['id'])
+        exc = self.assertRaises(
+            ovn_exc.NoGatewayChassisCandidates,
+            self.ovn_drv._validate_router_az_update,
+            resources.ROUTER, events.PRECOMMIT_UPDATE, self, payload)
+        self.assertIsInstance(exc, n_exc.Conflict)
+        self.assertIn('az0', str(exc))
+
+    def test_validate_router_az_update_clear_hints_no_candidates(self):
+        """Clearing the AZ hints is rejected when no candidates exist."""
+        self._get_network.return_value = self.fake_ext_network
+        self.mock_candidates.return_value = []
+        old_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        old_router['availability_zone_hints'] = ['az0']
+
+        request_body = {'availability_zone_hints': []}
+        payload = events.DBEventPayload(
+            self.context,
+            request_body=request_body,
+            states=(old_router,),
+            resource_id=self.fake_router_with_ext_gw['id'])
+        exc = self.assertRaises(
+            ovn_exc.NoGatewayChassisCandidates,
+            self.ovn_drv._validate_router_az_update,
+            resources.ROUTER, events.PRECOMMIT_UPDATE, self, payload)
+        self.assertIn('none', str(exc))
+        self.mock_candidates.assert_called_once_with(
+            mock.ANY, availability_zone_hints=[])
+
+    def test_validate_router_az_update_clear_hints(self):
+        """Clearing the AZ hints is accepted when candidates exist."""
+        self._get_network.return_value = self.fake_ext_network
+        self.mock_candidates.return_value = ['chassis1']
+        old_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        old_router['availability_zone_hints'] = ['az0']
+
+        request_body = {'availability_zone_hints': []}
+        payload = events.DBEventPayload(
+            self.context,
+            request_body=request_body,
+            states=(old_router,),
+            resource_id=self.fake_router_with_ext_gw['id'])
+        self.ovn_drv._validate_router_az_update(
+            resources.ROUTER, events.PRECOMMIT_UPDATE, self, payload)
+        self.mock_candidates.assert_called_once_with(
+            mock.ANY, availability_zone_hints=[])
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.mech_driver.'
+                'OVNMechanismDriver.list_availability_zones')
+    def test_validate_router_az_update_unchanged_hints_skipped(
+            self, mock_list_azs):
+        """Unchanged AZ hints are not validated again."""
+        mock_list_azs.return_value = {}
+        self._get_network.return_value = self.fake_ext_network
+        self.mock_candidates.return_value = []
+        old_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        old_router['availability_zone_hints'] = ['az0']
+
+        request_body = {'availability_zone_hints': ['az0']}
+        payload = events.DBEventPayload(
+            self.context,
+            request_body=request_body,
+            states=(old_router,),
+            resource_id=self.fake_router_with_ext_gw['id'])
+        self.ovn_drv._validate_router_az_update(
+            resources.ROUTER, events.PRECOMMIT_UPDATE, self, payload)
+        mock_list_azs.assert_not_called()
+        self.mock_candidates.assert_not_called()
+
+    def test_process_router_update_revert_unchanged_az_hints(self):
+        """The revert of a non AZ update does not include the AZ hints."""
+        original = copy.deepcopy(self.fake_router)
+        original['availability_zone_hints'] = ['az0']
+        updated = copy.deepcopy(original)
+        updated['name'] = 'new-name'
+        payload = self._create_payload_for_router_update(original, updated)
+        with mock.patch.object(
+                self.l3_inst._ovn_client, 'update_router',
+                side_effect=RuntimeError), \
+                mock.patch.object(self.l3_inst, 'update_router') as mock_ur, \
+                mock.patch.object(self.ovn_drv,
+                                  '_restore_router_az_hints') as mock_restore:
+            self.assertRaises(
+                RuntimeError, self.ovn_drv._process_router_update,
+                resources.ROUTER, events.AFTER_UPDATE, self, payload)
+
+        mock_restore.assert_not_called()
+        revert_router = copy.deepcopy(original)
+        revert_router.pop('availability_zone_hints')
+        mock_ur.assert_called_once_with(mock.ANY, original['id'],
+                                        {'router': revert_router})
+
+    def test_process_router_update_revert_changed_az_hints(self):
+        """The previous AZ hints are restored without validation."""
+        original = copy.deepcopy(self.fake_router)
+        original['availability_zone_hints'] = ['az0']
+        updated = copy.deepcopy(original)
+        updated['availability_zone_hints'] = ['az1']
+        payload = self._create_payload_for_router_update(original, updated)
+        with mock.patch.object(
+                self.l3_inst._ovn_client, 'update_router',
+                side_effect=RuntimeError), \
+                mock.patch.object(self.l3_inst, 'update_router') as mock_ur, \
+                mock.patch.object(self.ovn_drv,
+                                  '_restore_router_az_hints') as mock_restore:
+            self.assertRaises(
+                RuntimeError, self.ovn_drv._process_router_update,
+                resources.ROUTER, events.AFTER_UPDATE, self, payload)
+
+        mock_restore.assert_called_once_with(mock.ANY, original['id'],
+                                             ['az0'])
+        revert_router = copy.deepcopy(original)
+        revert_router.pop('availability_zone_hints')
+        mock_ur.assert_called_once_with(mock.ANY, original['id'],
+                                        {'router': revert_router})
+
+    @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.mech_driver.'
+                'OVNMechanismDriver.list_availability_zones')
+    def test_validate_router_az_update_unknown_az_skipped(self,
+                                                          mock_list_azs):
+        """Unknown AZs are left to the generic AZ validator (404)."""
+        mock_list_azs.return_value = {'az0': {'name': 'az0'}}
+        self._get_network.return_value = self.fake_ext_network
+        self.mock_candidates.return_value = []
+
+        request_body = {'availability_zone_hints': ['az-nonexistent']}
+        payload = events.DBEventPayload(
+            self.context,
+            request_body=request_body,
+            states=(self.fake_router_with_ext_gw,),
+            resource_id=self.fake_router_with_ext_gw['id'])
+        self.ovn_drv._validate_router_az_update(
+            resources.ROUTER, events.PRECOMMIT_UPDATE, self, payload)
+        self.mock_candidates.assert_not_called()
+
+    def _validate_router_az_update_tunnelled(self, gw_chassis, new_az_hints,
+                                             old_az_hints=None,
+                                             physnets=None):
+        self.sb_idl().get_gateway_chassis_from_cms_options.return_value = (
+            gw_chassis)
+        old_router = copy.deepcopy(self.fake_router_with_ext_gw)
+        old_router['availability_zone_hints'] = old_az_hints or []
+        payload = events.DBEventPayload(
+            self.context,
+            request_body={'availability_zone_hints': new_az_hints},
+            states=(old_router,),
+            resource_id=old_router['id'])
+        with mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.'
+                        'mech_driver.OVNMechanismDriver.'
+                        'list_availability_zones',
+                        return_value={'az0': {'name': 'az0'},
+                                      'az1': {'name': 'az1'}}), \
+                mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.'
+                           'ovsdb.ovn_client.OVNClient._get_physnet',
+                           side_effect=physnets or [None]):
+            self.ovn_drv._validate_router_az_update(
+                resources.ROUTER, events.PRECOMMIT_UPDATE, self, payload)
+
+    def test_validate_router_az_update_tunnelled_no_candidates(self):
+        """Tunnelled GW: AZ without gateway chassis is rejected."""
+        gw_chassis = [fake_resources.FakeChassis.create(
+            az_list=['az0'], chassis_as_gw=True)]
+
+        exc = self.assertRaises(
+            ovn_exc.NoTunnelledGatewayChassisCandidates,
+            self._validate_router_az_update_tunnelled,
+            gw_chassis, ['az1'], old_az_hints=['az0'])
+        self.assertIsInstance(exc, n_exc.Conflict)
+        self.assertIn('az1', str(exc))
+        self.sb_idl().get_gateway_chassis_from_cms_options.\
+            assert_called_once_with(name_only=False)
+        self.mock_candidates.assert_not_called()
+
+    def test_validate_router_az_update_tunnelled_candidates(self):
+        """Tunnelled GW: AZ with gateway chassis is accepted."""
+        gw_chassis = [
+            fake_resources.FakeChassis.create(az_list=['az0'],
+                                              chassis_as_gw=True),
+            fake_resources.FakeChassis.create(az_list=['az1'],
+                                              chassis_as_gw=True)]
+
+        self._validate_router_az_update_tunnelled(
+            gw_chassis, ['az1'], old_az_hints=['az0'])
+        self.mock_candidates.assert_not_called()
+
+    def test_validate_router_az_update_tunnelled_clear_hints_no_candidates(
+            self):
+        """Tunnelled GW: clearing the hints with only AZ chassis is rejected.
+
+        Without AZ hints, the router HA_Chassis_Group only accepts the
+        gateway chassis without any AZ.
+        """
+        gw_chassis = [fake_resources.FakeChassis.create(
+            az_list=['az0'], chassis_as_gw=True)]
+
+        exc = self.assertRaises(
+            ovn_exc.NoTunnelledGatewayChassisCandidates,
+            self._validate_router_az_update_tunnelled,
+            gw_chassis, [], old_az_hints=['az0'])
+        self.assertIn('none', str(exc))
+
+    def test_validate_router_az_update_tunnelled_clear_hints(self):
+        """Tunnelled GW: clearing the hints with non AZ chassis is accepted."""
+        gw_chassis = [
+            fake_resources.FakeChassis.create(az_list=['az0'],
+                                              chassis_as_gw=True),
+            fake_resources.FakeChassis.create(chassis_as_gw=True)]
+
+        self._validate_router_az_update_tunnelled(
+            gw_chassis, [], old_az_hints=['az0'])
+
+    def test_validate_router_az_update_mixed_gateway_networks(self):
+        """Tunnelled GWs are checked once, the physnet GWs are checked too."""
+        gw_ports = []
+        for port_id in ('gw-port-tun-1', 'gw-port-phys', 'gw-port-tun-2'):
+            gw_port = copy.deepcopy(self.fake_ext_gw_port)
+            gw_port['id'] = port_id
+            gw_ports.append(gw_port)
+        self._get_router_gw_ports.return_value = gw_ports
+        self.mock_candidates.return_value = ['chassis1']
+        gw_chassis = [fake_resources.FakeChassis.create(
+            az_list=['az1'], chassis_as_gw=True)]
+
+        self._validate_router_az_update_tunnelled(
+            gw_chassis, ['az1'], old_az_hints=['az0'],
+            physnets=[None, 'physnet1', None])
+        self.sb_idl().get_gateway_chassis_from_cms_options.\
+            assert_called_once_with(name_only=False)
+        self.mock_candidates.assert_called_once_with(
+            'physnet1', availability_zone_hints=['az1'])
 
     def test_get_ha_chassis_priority_for_router(self):
         router_id = 'fake-router-id'

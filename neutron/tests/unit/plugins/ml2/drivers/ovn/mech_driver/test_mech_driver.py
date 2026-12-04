@@ -3002,6 +3002,34 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
             self.assertEqual(sorted(result['expected_candidates']),
                              sorted(candidates))
 
+    def test_get_candidates_for_scheduling_az_no_duplicates(self):
+        """Chassis with multiple matching AZs should appear only once."""
+        ovn_client = self.mech_driver._ovn_client
+        # ch0 has two AZs that both match the hint list
+        ch0 = fakes.FakeChassis.create(az_list=['az0', 'az1'],
+                                       chassis_as_gw=True)
+        ch1 = fakes.FakeChassis.create(az_list=['az1'],
+                                       chassis_as_gw=True)
+
+        def fake_lookup(table, chassis_name, default):
+            for ch in [ch0, ch1]:
+                if ch.name == chassis_name:
+                    return ch
+        ovn_client._sb_idl.lookup = fake_lookup
+
+        physnet_name = 'public'
+        cms = [ch0.name, ch1.name]
+        ch_physnet = {ch0.name: [physnet_name], ch1.name: [physnet_name]}
+
+        # Ask for az0 and az1; ch0 matches both but must appear only once
+        candidates = ovn_client.get_candidates_for_scheduling(
+            physnet_name, cms=cms, chassis_physnets=ch_physnet,
+            availability_zone_hints=['az0', 'az1'])
+        self.assertEqual(sorted([ch0.name, ch1.name]),
+                         sorted(candidates))
+        # Verify no duplicates
+        self.assertEqual(len(candidates), len(set(candidates)))
+
     @mock.patch.object(ovn_utils, '_sync_ha_chassis_group')
     def test_sync_ha_chassis_group_network_as_extport(self, mock_sync_hcg):
         net_attrs = {az_def.AZ_HINTS: ['az0', 'az1', 'az2']}

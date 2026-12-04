@@ -1214,6 +1214,21 @@ def get_high_prio_chassis_in_ha_chassis_group(ha_chassis_group):
         return None, None
 
 
+def get_ha_chassis_group_candidates(chassis_list, az_hints):
+    """Return the Chassis that can be part of an HA Chassis Group.
+
+    If availability zones hints are present, only the Chassis in these AZs
+    are returned; otherwise only the Chassis without any AZ are returned.
+
+    :param chassis_list: A list of Chassis objects
+    :param az_hints: A list of availability zones hints
+    :returns: A set of Chassis names
+    """
+    if az_hints:
+        return get_chassis_in_azs(chassis_list, az_hints)
+    return get_chassis_without_azs(chassis_list)
+
+
 def _filter_candidates_for_ha_chassis_group(hcg_info):
     """Filter a list of chassis candidates for a given HA Chassis Group.
 
@@ -1223,14 +1238,12 @@ def _filter_candidates_for_ha_chassis_group(hcg_info):
     :param hcg_info: A instance of HAChassisGroupInfo
     :returns: A list of chassis
     """
+    candidates = get_ha_chassis_group_candidates(hcg_info.chassis_list,
+                                                 hcg_info.az_hints)
     if hcg_info.az_hints:
-        candidates = get_chassis_in_azs(hcg_info.chassis_list,
-                                        hcg_info.az_hints)
         LOG.debug('Taking in consideration the AZs "%s" for HA '
                   'Chassis Group %s', ','.join(hcg_info.az_hints),
                   hcg_info.group_name)
-    else:
-        candidates = get_chassis_without_azs(hcg_info.chassis_list)
 
     # Remove the ignored Chassis, if present
     if hcg_info.ignore_chassis:

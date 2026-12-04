@@ -23,6 +23,7 @@ from neutron.common.ovn import constants as ovn_const
 from neutron.common.ovn import exceptions as ovn_exc
 from neutron.common.ovn import utils
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import commands
+from neutron.scheduler import l3_ovn_scheduler
 from neutron.tests import base
 from neutron.tests.unit import fake_resources as fakes
 
@@ -1602,3 +1603,241 @@ class TestScheduleUnhostedGatewaysCommand(TestBaseCommand):
                                          reverse=True)
                         ch_name = [ch for ch, _ in ch_prio]
                         self.assertEqual(expected_mapping[g_name], ch_name)
+
+
+class TestRescheduleGatewayCommand(TestBaseCommand):
+
+    @staticmethod
+    def _insert_hcg(table):
+        fake_hcg = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+        table.rows[fake_hcg.uuid] = fake_hcg
+        fake_hcg.ha_chassis = []
+        fake_hcg.addvalue = lambda _, item: fake_hcg.ha_chassis.append(item)
+        return fake_hcg
+
+    def _make_cmd(self, g_name, lrouter_name, candidates, scheduler_result,
+                  bound_chassis, az_hints, physnet='physnet1',
+                  scheduler=None):
+        sb_api = mock.MagicMock()
+        plugin = mock.MagicMock()
+        plugin._ovn_client.get_candidates_for_scheduling.return_value = \
+            candidates
+        if scheduler is None:
+            plugin.scheduler.select.return_value = scheduler_result
+        else:
+            plugin.scheduler = scheduler
+        self.ovn_api.get_gateway_chassis_binding = mock.Mock(
+            return_value=bound_chassis)
+        return commands.RescheduleGatewayCommand(
+            self.ovn_api, g_name, sb_api, lrouter_name, plugin,
+            physnet, az_hints)
+
+    def test_reschedule_preserves_valid_primary(self):
+        """When the current primary is still a valid candidate, it stays."""
+        g_name = 'lrp-gw-port-1'
+        lrouter_name = 'neutron-router-1'
+        bound_chassis = ['chassis1', 'chassis2', 'chassis3']
+        candidates = ['chassis1', 'chassis3', 'chassis4']
+        az_hints = ['az1']
+
+        self.transaction.insert.side_effect = self._insert_hcg
+
+        lrouter_port = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'ha_chassis_group': None})
+        lrouter = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+        scheduler = l3_ovn_scheduler.OVNGatewayChanceScheduler()
+        cmd = self._make_cmd(g_name, lrouter_name, candidates,
+                             None, bound_chassis, az_hints,
+                             scheduler=scheduler)
+        # Only chassis4 needs selecting; the real scheduler keeps valid
+        # existing chassis in their current priority order.
+        cmd.sb_api.get_chassis_and_azs.return_value = {
+            'chassis4': set()}
+
+        with mock.patch.object(self.ovn_api, 'lookup',
+                               side_effect=[lrouter_port, lrouter, None]):
+            cmd.run_idl(self.transaction)
+
+        # The real scheduler keeps the still-valid existing chassis first.
+        hcg = self.ovn_api._tables['HA_Chassis_Group'].rows[
+            lrouter_port.ha_chassis_group]
+        ch_prio = sorted(
+            [(hc.chassis_name, hc.priority) for hc in hcg.ha_chassis],
+            key=lambda item: item[1], reverse=True)
+        ch_names = [ch for ch, _ in ch_prio]
+        self.assertEqual(['chassis1', 'chassis3', 'chassis4'], ch_names)
+
+    def test_reschedule_no_candidates(self):
+        """When no candidates are available, the command raises."""
+        g_name = 'lrp-gw-port-2'
+        lrouter_name = 'neutron-router-2'
+        bound_chassis = ['chassis1', 'chassis2']
+        candidates = []
+        scheduler_result = []
+        az_hints = ['az-nonexistent']
+
+        lrouter_port = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'ha_chassis_group': 'old-hcg-uuid'})
+        lrouter = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+        cmd = self._make_cmd(g_name, lrouter_name, candidates,
+                             scheduler_result, bound_chassis, az_hints)
+
+        with mock.patch.object(self.ovn_api, 'lookup',
+                               side_effect=[lrouter_port, lrouter]):
+            self.assertRaises(ovn_exc.NoGatewayChassisCandidates,
+                              cmd.run_idl, self.transaction)
+
+        # The ha_chassis_group should not be changed
+        self.assertEqual('old-hcg-uuid', lrouter_port.ha_chassis_group)
+        self.transaction.insert.assert_not_called()
+
+    def test_reschedule_primary_no_longer_valid(self):
+        """When old primary is not in new candidates, a new one is chosen."""
+        g_name = 'lrp-gw-port-3'
+        lrouter_name = 'neutron-router-3'
+        bound_chassis = ['chassis1', 'chassis2']
+        # chassis1 (the old primary) is NOT a candidate
+        candidates = ['chassis3', 'chassis4']
+        scheduler_result = ['chassis3', 'chassis4']
+        az_hints = ['az2']
+
+        self.transaction.insert.side_effect = self._insert_hcg
+
+        lrouter_port = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'ha_chassis_group': None})
+        lrouter = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+        cmd = self._make_cmd(g_name, lrouter_name, candidates,
+                             scheduler_result, bound_chassis, az_hints)
+
+        with mock.patch.object(self.ovn_api, 'lookup',
+                               side_effect=[lrouter_port, lrouter, None]):
+            cmd.run_idl(self.transaction)
+
+        hcg = self.ovn_api._tables['HA_Chassis_Group'].rows[
+            lrouter_port.ha_chassis_group]
+        ch_prio = sorted(
+            [(hc.chassis_name, hc.priority) for hc in hcg.ha_chassis],
+            key=lambda item: item[1], reverse=True)
+        ch_names = [ch for ch, _ in ch_prio]
+        # Order should match scheduler result since old primary is invalid
+        self.assertEqual(['chassis3', 'chassis4'], ch_names)
+
+    def test_reschedule_primary_already_first(self):
+        """When scheduler already puts the primary first, no swap occurs."""
+        g_name = 'lrp-gw-port-4'
+        lrouter_name = 'neutron-router-4'
+        bound_chassis = ['chassis1', 'chassis2']
+        candidates = ['chassis1', 'chassis2', 'chassis3']
+        scheduler_result = ['chassis1', 'chassis3', 'chassis2']
+        az_hints = ['az1']
+
+        self.transaction.insert.side_effect = self._insert_hcg
+
+        lrouter_port = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'ha_chassis_group': None})
+        lrouter = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+        cmd = self._make_cmd(g_name, lrouter_name, candidates,
+                             scheduler_result, bound_chassis, az_hints)
+
+        with mock.patch.object(self.ovn_api, 'lookup',
+                               side_effect=[lrouter_port, lrouter, None]):
+            cmd.run_idl(self.transaction)
+
+        hcg = self.ovn_api._tables['HA_Chassis_Group'].rows[
+            lrouter_port.ha_chassis_group]
+        ch_prio = sorted(
+            [(hc.chassis_name, hc.priority) for hc in hcg.ha_chassis],
+            key=lambda item: item[1], reverse=True)
+        ch_names = [ch for ch, _ in ch_prio]
+        self.assertEqual(['chassis1', 'chassis3', 'chassis2'], ch_names)
+
+    def test_reschedule_sets_external_ids(self):
+        """Verify external_ids are set on the HA_Chassis_Group."""
+        g_name = 'lrp-gw-port-5'
+        lrouter_name = 'neutron-router-5'
+        bound_chassis = ['chassis1']
+        candidates = ['chassis1', 'chassis2']
+        scheduler_result = ['chassis2', 'chassis1']
+        az_hints = ['az1', 'az2']
+
+        self.transaction.insert.side_effect = self._insert_hcg
+
+        lrouter_port = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'ha_chassis_group': None})
+        lrouter = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+        cmd = self._make_cmd(g_name, lrouter_name, candidates,
+                             scheduler_result, bound_chassis, az_hints)
+
+        with mock.patch.object(self.ovn_api, 'lookup',
+                               side_effect=[lrouter_port, lrouter, None]):
+            cmd.run_idl(self.transaction)
+
+        hcg = self.ovn_api._tables['HA_Chassis_Group'].rows[
+            lrouter_port.ha_chassis_group]
+        self.assertEqual('az1,az2',
+                         hcg.external_ids[
+                             ovn_const.OVN_AZ_HINTS_EXT_ID_KEY])
+        self.assertEqual('router-5',
+                         hcg.external_ids[
+                             ovn_const.OVN_ROUTER_ID_EXT_ID_KEY])
+
+    def test_reschedule_existing_hcg_updates_external_ids(self):
+        """When the HCG already exists, external_ids are updated via setkey."""
+        g_name = 'lrp-gw-port-6'
+        lrouter_name = 'neutron-router-6'
+        bound_chassis = ['chassis1']
+        candidates = ['chassis1']
+        scheduler_result = ['chassis1']
+        az_hints = ['az-new']
+
+        # Create a pre-existing HCG
+        existing_hcg = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={
+                'name': lrouter_name,
+                'ha_chassis': [],
+                'external_ids': {
+                    ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: 'az-old',
+                    ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: 'router-6',
+                },
+            })
+
+        lrouter_port = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'ha_chassis_group': existing_hcg.uuid})
+        lrouter = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+
+        sb_api = mock.MagicMock()
+        plugin = mock.MagicMock()
+        plugin._ovn_client.get_candidates_for_scheduling.return_value = \
+            candidates
+        plugin.scheduler.select.return_value = scheduler_result
+
+        def fake_lookup(table, name, default=None):
+            if table == 'Logical_Router_Port':
+                return lrouter_port
+            if table == 'Logical_Router':
+                return lrouter
+            if table == 'HA_Chassis_Group':
+                if name == lrouter_name:
+                    return existing_hcg
+                return default
+            return default
+
+        self.ovn_api.lookup = mock.Mock(side_effect=fake_lookup)
+        self.ovn_api.get_gateway_chassis_binding = mock.Mock(
+            return_value=bound_chassis)
+        self.transaction.insert.side_effect = self._insert_hcg
+
+        cmd = commands.RescheduleGatewayCommand(
+            self.ovn_api, g_name, sb_api, lrouter_name, plugin,
+            'physnet1', az_hints)
+        cmd.run_idl(self.transaction)
+
+        # The external_ids on the existing HCG should be updated
+        self.assertEqual(
+            'az-new',
+            existing_hcg.external_ids[ovn_const.OVN_AZ_HINTS_EXT_ID_KEY])

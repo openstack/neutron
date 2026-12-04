@@ -40,13 +40,29 @@ class RouterAvailabilityZoneMixin(l3_attrs_db.ExtraAttributesMixin):
         router_res['availability_zones'] = (
             l3_plugin.get_router_availability_zones(router_db))
 
-    @registry.receives(resources.ROUTER, [events.PRECOMMIT_CREATE])
+    @registry.receives(resources.ROUTER,
+                       [events.PRECOMMIT_CREATE, events.PRECOMMIT_UPDATE])
     def _process_az_request(self, resource, event, trigger, payload):
         context = payload.context
-        router = payload.latest_state
-        router_db = payload.metadata['router_db']
+        if event == events.PRECOMMIT_CREATE:
+            router = payload.latest_state
+            router_db = payload.metadata['router_db']
+        elif event == events.PRECOMMIT_UPDATE:
+            router = payload.request_body
+            if not router or az_def.AZ_HINTS not in router:
+                return
+            router_db = payload.desired_state
+
         az_hints = utils.get_az_hints(router)
+        if event == events.PRECOMMIT_UPDATE:
+            old_az_hints = payload.states[0].get(az_def.AZ_HINTS) or []
+            if set(az_hints) == set(old_az_hints):
+                # The hints are not changing, do not validate them again.
+                return
+
         if az_hints:
             self.validate_availability_zones(context, 'router',
                                              az_hints)
             self.set_extra_attr_value(router_db, az_def.AZ_HINTS, az_hints)
+        elif event == events.PRECOMMIT_UPDATE:
+            self.set_extra_attr_value(router_db, az_def.AZ_HINTS, [])
