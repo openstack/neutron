@@ -39,10 +39,10 @@ class BaseMonitorTest(linux_base.BaseOVSLinuxTestCase):
     def setUp(self):
         super().setUp()
 
-        rootwrap_not_configured = cfg.CONF.AGENT.root_helper == base.SUDO_CMD
-        if rootwrap_not_configured:
+        root_helper_not_set = cfg.CONF.AGENT.root_helper == base.SUDO_CMD
+        if root_helper_not_set:
             # The monitor tests require a nested invocation that has
-            # to be emulated by double sudo if rootwrap is not
+            # to be emulated by double sudo if no other root helper is
             # configured.
             self.config(group='AGENT',
                         root_helper=" ".join([base.SUDO_CMD] * 2))

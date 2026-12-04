@@ -1,0 +1,20 @@
+---
+upgrade:
+  - |
+    Neutron does not use anymore ``oslo.rootwrap``. All privileged commands
+    are now executed either inside an ``oslo.privsep`` context or, for the
+    long-lived daemons spawned by the agents (``dnsmasq``, ``radvd``,
+    ``keepalived``, ``haproxy``, ``conntrackd``, ``neutron-keepalived-state-change``),
+    using plain ``sudo`` (the ``[AGENT] root_helper`` option, that defaults
+    to ``sudo``).
+    The ``[AGENT] root_helper_daemon`` option, the ``neutron-rootwrap`` and
+    ``neutron-rootwrap-daemon`` console scripts and the ``rootwrap.conf``
+    and ``rootwrap.d/*.filters`` configuration files are removed. Deployments
+    relying on rootwrap must update their configuration to use ``sudo``
+    directly, granting the required commands in ``sudoers`` if needed.
+other:
+  - |
+    The ``oslo.rootwrap`` library is not a dependency of Neutron anymore,
+    as defined in the migration goal "Migrate from oslo.rootwrap to
+    oslo.privsep" [1].
+    [1] https://governance.openstack.org/tc/goals/selected/migrate-to-privsep.html

@@ -253,17 +253,6 @@ class BaseSudoTestCase(BaseLoggingTestCase):
     OS_SUDO_TESTING is set to '1' or 'True' in the test execution environment.
     This is intended to allow developers to run the functional suite (e.g. tox
     -e functional) without test failures if sudo invocations are not allowed.
-
-    Running sudo tests in the upstream gate jobs
-    (*-neutron-dsvm-functional) requires the additional step of
-    setting OS_ROOTWRAP_CMD to the rootwrap command configured by
-    devstack, e.g.
-
-      sudo /usr/local/bin/neutron-rootwrap /etc/neutron/rootwrap.conf
-
-    Gate jobs do not allow invocations of sudo without rootwrap to
-    ensure that rootwrap configuration gets as much testing as
-    possible.
     """
 
     def setUp(self):

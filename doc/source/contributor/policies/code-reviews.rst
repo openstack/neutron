@@ -21,7 +21,7 @@ In addition to that, the following rules are to follow:
   requires special review scrutiny to make sure such a change does not break
   a supported platform (examples of those platforms are latest Ubuntu LTS or
   CentOS). Runtime dependencies include but are not limited to: kernel, daemons
-  and tools as defined in ``oslo.rootwrap`` filter files, runlevel management
+  and tools executed by the agents with ``sudo``, runlevel management
   systems, as well as other elements of Neutron execution environment.
 
   .. note::

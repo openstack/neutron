@@ -91,6 +91,7 @@
       - openstack/devstack
     vars:
       devstack_localrc:
+        Q_USE_ROOTWRAP: False
         CIRROS_VERSION: 0.6.3
         DEFAULT_IMAGE_NAME: cirros-0.6.3-x86_64-uec
         DEFAULT_IMAGE_FILE_NAME: cirros-0.6.3-x86_64-uec.tar.gz
@@ -126,6 +127,7 @@
       # We must repeat the base subnode settings needed by stack.sh.
       tempest:
         devstack_localrc: &subnode_localrc
+          Q_USE_ROOTWRAP: False
           CIRROS_VERSION: 0.6.3
           DEFAULT_IMAGE_NAME: cirros-0.6.3-x86_64-uec
           DEFAULT_IMAGE_FILE_NAME: cirros-0.6.3-x86_64-uec.tar.gz
@@ -312,6 +314,7 @@
     group-vars:
       zbgp_compute:
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           FRR_USE_BFD: True
           FRR_BGP_ROUTER_ID: '172.24.4.2'
           FRR_BGP_IPV6_SRC: '2001:db8::3'
@@ -413,6 +416,7 @@
       zbgp_compute:
         evpn_loopback_ip: '99.98.2.2'
         devstack_localrc:
+          Q_USE_ROOTWRAP: False
           FRR_USE_EVPN: True
           OVN_AGENT_EXTENSIONS: 'metadata,ovn-evpn'
           OVN_EVPN_BGP_AS: 64999
