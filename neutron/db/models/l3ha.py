@@ -51,7 +51,7 @@ class L3HARouterAgentPortBinding(model_base.BASEV2):
                                           ondelete='CASCADE'))
     agent = orm.relationship(agent_model.Agent, lazy='joined')
 
-    state = sa.Column(sa.Enum(n_const.HA_ROUTER_STATE_ACTIVE,
+    state: sa.Column[str] = sa.Column(sa.Enum(n_const.HA_ROUTER_STATE_ACTIVE,
                               n_const.HA_ROUTER_STATE_STANDBY,
                               n_const.HA_ROUTER_STATE_UNKNOWN,
                               name='l3_ha_states'),

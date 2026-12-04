@@ -30,8 +30,9 @@ class NetworkPVLAN(model_base.BASEV2):
                            sa.ForeignKey('networks.id', ondelete="CASCADE"),
                            primary_key=True)
 
-    pvlan = sa.Column(sa.Boolean(), nullable=False, default=False,
-                      server_default=sql.false())
+    pvlan: sa.Column[bool] = sa.Column(
+        sa.Boolean(), nullable=False, default=False,
+        server_default=sql.false())
 
     # Add a relationship to the Network model in order to instruct
     # SQLAlchemy to eagerly load this association
@@ -52,7 +53,7 @@ class PortPVLAN(model_base.BASEV2):
                         sa.ForeignKey('ports.id', ondelete="CASCADE"),
                         primary_key=True)
 
-    pvlan_type = sa.Column(sa.Enum(*pvlan_const.PVLAN_TYPES,
+    pvlan_type: sa.Column[str] = sa.Column(sa.Enum(*pvlan_const.PVLAN_TYPES,
                            name='pvlan_type_enum'),
                            nullable=False)
     pvlan_community = sa.Column(sa.String(255), nullable=True)

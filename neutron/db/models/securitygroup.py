@@ -80,7 +80,7 @@ class SecurityGroupRule(standard_attr.HasStandardAttributes, model_base.BASEV2,
                                                       ondelete="CASCADE"),
                                         nullable=True)
     revises_on_change = ('security_group', )
-    direction = sa.Column(sa.Enum('ingress', 'egress',
+    direction: sa.Column[str] = sa.Column(sa.Enum('ingress', 'egress',
                                   name='securitygrouprules_direction'))
     ethertype = sa.Column(sa.String(db_const.ETHERTYPE_FIELD_SIZE))
     protocol = sa.Column(sa.String(40))

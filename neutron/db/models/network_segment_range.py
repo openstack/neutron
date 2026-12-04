@@ -43,7 +43,7 @@ class NetworkSegmentRange(standard_attr.HasStandardAttributes,
                            nullable=True)
 
     # network segment range network type
-    network_type = sa.Column(sa.Enum(
+    network_type: sa.Column[str] = sa.Column(sa.Enum(
         constants.TYPE_VLAN,
         constants.TYPE_VXLAN,
         constants.TYPE_GRE,

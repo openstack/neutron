@@ -24,7 +24,8 @@ from neutron.objects import base
 
 # Taggable resources
 resource_model_map = standard_attr.get_standard_attr_resource_model_map()
-_filter_methods = []  # prevent GC of our partial functions
+# prevent GC of our partial functions
+_filter_methods: list[functools.partial] = []
 
 
 def _get_tag_list(tag_strings):

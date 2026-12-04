@@ -21,7 +21,8 @@ class PortSecurityBinding(model_base.BASEV2):
     port_id = sa.Column(sa.String(36),
                         sa.ForeignKey('ports.id', ondelete="CASCADE"),
                         primary_key=True)
-    port_security_enabled = sa.Column(sa.Boolean(), nullable=False)
+    port_security_enabled: sa.Column[bool] = sa.Column(
+        sa.Boolean(), nullable=False)
 
     # Add a relationship to the Port model in order to be to able to
     # instruct SQLAlchemy to eagerly load port security binding
@@ -36,7 +37,8 @@ class NetworkSecurityBinding(model_base.BASEV2):
     network_id = sa.Column(sa.String(36),
                            sa.ForeignKey('networks.id', ondelete="CASCADE"),
                            primary_key=True)
-    port_security_enabled = sa.Column(sa.Boolean(), nullable=False)
+    port_security_enabled: sa.Column[bool] = sa.Column(
+        sa.Boolean(), nullable=False)
 
     # Add a relationship to the Port model in order to be able to instruct
     # SQLAlchemy to eagerly load default port security setting for ports

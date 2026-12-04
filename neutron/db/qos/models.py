@@ -152,7 +152,7 @@ class QosBandwidthLimitRule(model_base.HasId, model_base.BASEV2):
     max_burst_kbps = sa.Column(sa.Integer)
     revises_on_change = ('qos_policy', )
     qos_policy = sa.orm.relationship(QosPolicy, load_on_pending=True)
-    direction = sa.Column(sa.Enum(constants.EGRESS_DIRECTION,
+    direction: sa.Column[str] = sa.Column(sa.Enum(constants.EGRESS_DIRECTION,
                                   constants.INGRESS_DIRECTION,
                                   name="directions"),
                           default=constants.EGRESS_DIRECTION,
@@ -186,7 +186,7 @@ class QosMinimumBandwidthRule(model_base.HasId, model_base.BASEV2):
                               nullable=False,
                               index=True)
     min_kbps = sa.Column(sa.Integer)
-    direction = sa.Column(sa.Enum(constants.EGRESS_DIRECTION,
+    direction: sa.Column[str] = sa.Column(sa.Enum(constants.EGRESS_DIRECTION,
                                   constants.INGRESS_DIRECTION,
                                   name='directions'),
                           nullable=False,
@@ -213,7 +213,7 @@ class QosPacketRateLimitRule(model_base.HasId, model_base.BASEV2):
     max_burst_kpps = sa.Column(sa.Integer)
     revises_on_change = ('qos_policy',)
     qos_policy = sa.orm.relationship(QosPolicy, load_on_pending=True)
-    direction = sa.Column(
+    direction: sa.Column[str] = sa.Column(
         sa.Enum(constants.EGRESS_DIRECTION,
                 constants.INGRESS_DIRECTION,
                 name="qos_packet_rate_limit_rules_directions"),
@@ -235,7 +235,7 @@ class QosMinimumPacketRateRule(model_base.HasId, model_base.BASEV2):
                                             ondelete='CASCADE'),
                               index=True)
     min_kpps = sa.Column(sa.Integer(), nullable=False)
-    direction = sa.Column(
+    direction: sa.Column[str] = sa.Column(
         sa.Enum(*constants.VALID_DIRECTIONS_AND_ANY,
                 name='qos_minimum_packet_rate_rules_directions'),
         nullable=False,

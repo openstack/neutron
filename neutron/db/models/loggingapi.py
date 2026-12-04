@@ -32,5 +32,5 @@ class Log(standard_attr.HasStandardAttributes, model_base.BASEV2,
     event = sa.Column(sa.String(255), nullable=False)
     target_id = sa.Column(sa.String(db_const.UUID_FIELD_SIZE),
                           nullable=True, index=True)
-    enabled = sa.Column(sa.Boolean())
+    enabled: sa.Column[bool] = sa.Column(sa.Boolean())
     api_collections = ['logs']

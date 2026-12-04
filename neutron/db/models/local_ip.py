@@ -69,7 +69,7 @@ class LocalIPAssociation(model_base.BASEV2):
                                                     uselist=True))
 
     # standard attributes support:
-    api_collections = []
+    api_collections: list[str] = []
     api_sub_resources = [local_ip_apidef.LOCAL_IP_ASSOCIATIONS]
     collection_resource_map = {local_ip_apidef.LOCAL_IP_ASSOCIATIONS:
                                local_ip_apidef.LOCAL_IP_ASSOCIATION}

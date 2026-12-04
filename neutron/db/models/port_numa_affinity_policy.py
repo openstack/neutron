@@ -26,8 +26,8 @@ class PortNumaAffinityPolicy(model_base.BASEV2):
     port_id = sa.Column(sa.String(db_const.UUID_FIELD_SIZE),
                         sa.ForeignKey('ports.id', ondelete='CASCADE'),
                         primary_key=True)
-    numa_affinity_policy = sa.Column(sa.Enum(*n_const.PORT_NUMA_POLICIES,
-                                             name='numa_affinity_policy'))
+    numa_affinity_policy: sa.Column[str] = sa.Column(
+        sa.Enum(*n_const.PORT_NUMA_POLICIES, name='numa_affinity_policy'))
     port = sa.orm.relationship(
         models_v2.Port, load_on_pending=True,
         backref=sa.orm.backref('numa_affinity_policy', uselist=False,
