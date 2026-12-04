@@ -50,9 +50,22 @@ class HaproxyConfiguratorBase(metaclass=abc.ABCMeta):
     PROXY_CONFIG_DIR: str
     HEADER_CONFIG_TEMPLATE: str
 
-    def __init__(self, network_id, router_id, unix_socket_path, host, port,
-                 user, group, state_path, pid_file, rate_limiting_config,
-                 haproxy_config, host_v6=None, bind_interface=None):
+    def __init__(
+        self,
+        network_id: str | None,
+        router_id: str | None,
+        unix_socket_path: str,
+        host: str,
+        port: int,
+        user: str,
+        group: str,
+        state_path: str,
+        pid_file: str,
+        rate_limiting_config: cfg.ConfigOpts.GroupAttr,
+        haproxy_config: cfg.ConfigOpts.GroupAttr,
+        host_v6: str | None = None,
+        bind_interface: str | None = None,
+    ) -> None:
         self.network_id = network_id
         self.router_id = router_id
         if network_id is None and router_id is None:
@@ -78,7 +91,7 @@ class HaproxyConfiguratorBase(metaclass=abc.ABCMeta):
         uuid = network_id or router_id
         self.log_tag = f"haproxy-{METADATA_SERVICE_NAME}-{uuid}"
         self._haproxy_cfg = ''
-        self._resource_id = None
+        self._resource_id: str | None = None
         self._create_config()
 
     @property
@@ -86,7 +99,7 @@ class HaproxyConfiguratorBase(metaclass=abc.ABCMeta):
         return self._haproxy_cfg
 
     @property
-    def resource_id(self) -> str:
+    def resource_id(self) -> str | None:
         return self._resource_id
 
     def _create_config(self) -> None:
@@ -144,13 +157,13 @@ class HaproxyConfiguratorBase(metaclass=abc.ABCMeta):
         # This only applies to the non-OVN driver.
         if self.network_id:
             cfg_info['res_type'] = 'Network'
-            cfg_info['res_id'] = self.network_id
+            self._resource_id = self.network_id
             cfg_info['res_type_del'] = 'Router'
         else:
             cfg_info['res_type'] = 'Router'
-            cfg_info['res_id'] = self.router_id
+            self._resource_id = self.router_id
             cfg_info['res_type_del'] = 'Network'
-        self._resource_id = cfg_info['res_id']
+        cfg_info['res_id'] = self._resource_id
         self._haproxy_cfg = comm_meta.get_haproxy_config(
             cfg_info, self.rate_limiting_config,
             self.HEADER_CONFIG_TEMPLATE, _UNLIMITED_CONFIG_TEMPLATE)

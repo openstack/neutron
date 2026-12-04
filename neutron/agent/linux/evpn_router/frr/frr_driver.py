@@ -14,7 +14,7 @@
 #    under the License.
 
 import tempfile
-import typing
+from typing import Any, cast
 
 import jinja2
 from neutron_lib import exceptions
@@ -33,7 +33,7 @@ LOG = logging.getLogger(__name__)
 
 class FrrCommandBuilder:
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._env = jinja2.Environment(
             loader=jinja2.DictLoader(frr_tmpl.TMPL_MAP),
             autoescape=True,
@@ -42,8 +42,8 @@ class FrrCommandBuilder:
         )
 
     def _render_template(
-            self, template_name: frr_tmpl.TmplName,
-            context: dict[str, typing.Any]) -> str:
+        self, template_name: frr_tmpl.TmplName, context: dict[str, Any]
+    ) -> str:
         try:
             template = self._env.get_template(str(template_name))
             return template.render(context)
@@ -86,7 +86,8 @@ class FrrCommandBuilder:
         }
 
     def _build_evpn_context(
-            self, config: interface.EVPNRouterConfig) -> dict[str, typing.Any]:
+        self, config: interface.EVPNRouterConfig
+    ) -> dict[str, Any]:
         evpn_router_context = {
             'asn': config.asn,
             'bgp_router_id': config.bgp_router_id,
@@ -114,15 +115,15 @@ class FrrCommandBuilder:
         }
 
     def _build_delete_evpn_context(
-            self, config: interface.EVPNRouterConfig) -> dict[str, typing.Any]:
+        self, config: interface.EVPNRouterConfig
+    ) -> dict[str, Any]:
         return {
             'vrf_name': config.vrf_name,
             'vni': config.vni,
             'asn': config.asn,
         }
 
-    def _build_delete_bgp_context(
-            self, asn: int) -> dict[str, typing.Any]:
+    def _build_delete_bgp_context(self, asn: int) -> dict[str, Any]:
         return {
             'asn': asn,
         }
@@ -164,7 +165,7 @@ class FrrVtyshExecutor:
     def _execute_vtysh(self, vtysh_args: list[str]) -> str:
         """Execute any vtysh command args and return stdout."""
         cmd = self._vtysh_base_cmd + vtysh_args
-        return typing.cast(
+        return cast(
             str,
             linux_utils.execute(cmd, run_as_root=True, privsep_exec=True))
 

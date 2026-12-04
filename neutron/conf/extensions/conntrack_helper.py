@@ -15,6 +15,7 @@
 
 from neutron_lib import constants as n_const
 from oslo_config import cfg
+from oslo_config import types
 
 from neutron._i18n import _
 
@@ -34,7 +35,7 @@ conntrack_helper_opts = [
                     {'snmp': n_const.PROTO_NAME_UDP},
                     {'tftp': n_const.PROTO_NAME_UDP}
                 ],
-                item_type=cfg.types.Dict(),
+                item_type=types.Dict(),
                 sample_default=[
                     {'tftp': 'udp'},
                     {'ftp': 'tcp'},
