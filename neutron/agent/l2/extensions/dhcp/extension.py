@@ -21,6 +21,7 @@ from os_ken.base import app_manager
 from oslo_config import cfg
 from oslo_log import log as logging
 
+from neutron.agent.common import ovs_lib
 from neutron.agent.l2.extensions.dhcp import ipv4
 from neutron.agent.l2.extensions.dhcp import ipv6
 from neutron.api.rpc.callbacks import resources
@@ -84,7 +85,7 @@ class DHCPExtensionPortInfoAPI:
 
 class DHCPAgentExtension(l2_agent_extension.L2AgentExtension):
 
-    VIF_PORT_CACHE = {}
+    VIF_PORT_CACHE: dict[str, ovs_lib.VifPort] = {}
 
     def consume_api(self, agent_api):
         """Allows an extension to gain access to resources internal to the

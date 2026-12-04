@@ -19,6 +19,7 @@ NOTE: This module may be a candidate for adoption by debtcollector.
 
 import inspect
 import sys
+import types
 
 import debtcollector
 
@@ -72,7 +73,9 @@ class _MovedGlobals:
     #   key = (old_module, old_name)
     #   value = (new_module, new_name)
     # If new_module is the same as old_module then it is a rename in place.
-    _mg__moves = {}
+    _mg__moves: dict[
+        tuple[types.ModuleType, str], tuple[types.ModuleType, str]
+    ] = {}
 
     def __init__(self, default_new_module=None):
 

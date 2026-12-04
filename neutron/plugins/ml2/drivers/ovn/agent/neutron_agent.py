@@ -19,14 +19,14 @@ from neutron.common.ovn import utils as ovn_utils
 
 
 class DeletedChassis:
-    external_ids = {}
-    other_config = {}
+    external_ids: dict[str, str] = {}
+    other_config: dict[str, str] = {}
     hostname = '("Chassis" register deleted)'
     name = '("Chassis" register deleted)'
 
 
 class NeutronAgent(abc.ABC):
-    types = {}
+    types: dict[str, type["NeutronAgent"]] = {}
 
     def __init_subclass__(cls):
         NeutronAgent.types[cls.agent_type] = cls

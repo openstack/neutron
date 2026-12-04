@@ -24,7 +24,7 @@ from oslo_log import log as logging
 from neutron.agent.linux import utils as linux_utils
 
 LOG = logging.getLogger(__name__)
-CONTRACK_MGRS = {}
+CONTRACK_MGRS: dict[str | None, "IpConntrackManager"] = {}
 MAX_CONNTRACK_ZONES = 65535
 ZONE_START = 4097
 

@@ -170,7 +170,7 @@ class RouterInterface(Interface):
 
 
 class SwitchPort(Interface):
-    cache = {}
+    cache: dict[str, object] = {}
 
 
 class IP(Interface):

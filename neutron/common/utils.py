@@ -959,7 +959,8 @@ def timecost(f):
 
 
 class SingletonDecorator:
-    _singleton_instances = weakref.WeakValueDictionary()
+    _singleton_instances: weakref.WeakValueDictionary[type, object] = (
+        weakref.WeakValueDictionary())
 
     def __init__(self, klass):
         self._klass = klass

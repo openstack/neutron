@@ -14,6 +14,7 @@
 #    under the License.
 
 import collections
+from collections.abc import Callable
 from importlib import util as imp_util
 import os
 
@@ -37,8 +38,8 @@ from neutron.services import provider_configuration
 LOG = logging.getLogger(__name__)
 
 
-EXTENSION_SUPPORTED_CHECK_MAP = {}
-_PLUGIN_AGNOSTIC_EXTENSIONS = set()
+EXTENSION_SUPPORTED_CHECK_MAP: dict[str, Callable[[], bool]] = {}
+_PLUGIN_AGNOSTIC_EXTENSIONS: set[str] = set()
 _NOVA_CONNECTION = None
 
 

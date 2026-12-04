@@ -24,7 +24,7 @@ from neutron.services.logapi.rpc import server as server_rpc
 
 LOG = logging.getLogger(__name__)
 
-RESOURCE_CB_CLASS_MAP = {}
+RESOURCE_CB_CLASS_MAP: dict[str, type["ResourceCallBackBase"]] = {}
 
 
 # This function should be called by log_driver

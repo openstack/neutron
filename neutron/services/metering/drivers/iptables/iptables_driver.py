@@ -41,7 +41,7 @@ config.register_interface_opts()
 
 
 class IptablesManagerTransaction:
-    __transactions = {}
+    __transactions: dict[iptables_manager.IptablesManager, int] = {}
 
     def __init__(self, im):
         self.im = im

@@ -39,7 +39,7 @@ DB_QUOTA_DRIVERS = tuple('.'.join([klass.__module__, klass.__name__])
                                        driver_nolock.DbQuotaNoLockDriver,
                                        )
                          )
-EXTENDED_ATTRIBUTES_2_0 = {
+EXTENDED_ATTRIBUTES_2_0: dict[str, dict[str, dict[str, object]]] = {
     RESOURCE_COLLECTION: {}
 }
 

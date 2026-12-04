@@ -43,7 +43,7 @@ class AgentMechanismDriverBase(api.MechanismDriver, metaclass=abc.ABCMeta):
     __init__(), and must implement try_to_bind_segment_for_agent().
     """
 
-    _explicitly_not_supported_extensions = set()
+    _explicitly_not_supported_extensions: set[str] = set()
 
     def __init__(self, agent_type, supported_vnic_types):
         """Initialize base class for specific L2 agent type.

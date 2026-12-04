@@ -22,7 +22,7 @@ from neutron.conf.agent import ovs_conf
 
 LOG = logging.getLogger(__name__)
 
-EXTRA_LOG_LEVEL_DEFAULTS = [
+EXTRA_LOG_LEVEL_DEFAULTS: list[str] = [
 ]
 
 VLOG_LEVELS = {'CRITICAL': vlog.CRITICAL, 'ERROR': vlog.ERROR, 'WARNING':

@@ -42,7 +42,7 @@ RESOURCE_NAME = 'quota'
 RESOURCE_COLLECTION = RESOURCE_NAME + "s"
 QUOTAS = quota.QUOTAS
 DB_QUOTA_DRIVER = cfg.CONF.QUOTAS.quota_driver
-EXTENDED_ATTRIBUTES_2_0 = {
+EXTENDED_ATTRIBUTES_2_0: dict[str, dict[str, dict[str, object]]] = {
     RESOURCE_COLLECTION: {}
 }
 LOG = logging.getLogger(__name__)

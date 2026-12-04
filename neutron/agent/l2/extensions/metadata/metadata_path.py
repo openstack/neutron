@@ -37,6 +37,7 @@ from neutron.agent.l2.extensions.metadata import metadata_flows_process
 from neutron.agent.linux import external_process
 from neutron.api.rpc.callbacks import resources
 from neutron.common import coordination
+from neutron.objects import ports
 
 LOG = logging.getLogger(__name__)
 
@@ -139,11 +140,12 @@ class MetadataPathAgentExtension(
         l2_agent_extension.L2AgentExtension,
         metadata_flows_process.MetadataDataPathFlows):
 
-    PORT_INFO_CACHE = {}
+    PORT_INFO_CACHE: dict[str, dict[str, object]] = {}
     META_DEV_NAME = "tap-meta"
 
-    NETWORK_DHCP_PORTS = {}
-    NETWORK_PORTS = collections.defaultdict(set)
+    NETWORK_DHCP_PORTS: dict[str, list[ports.Port]] = {}
+    NETWORK_PORTS: collections.defaultdict[str, set[str]] = (
+        collections.defaultdict(set))
 
     @lockutils.synchronized('networking-path-ofport-cache')
     def set_port_info_cache(self, port_id, port_info):

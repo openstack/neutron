@@ -312,7 +312,7 @@ def _get_phys_nets(agent):
     return list(mappings.keys())
 
 
-reported_hosts = set()
+reported_hosts: set[str] = set()
 
 # NOTE: Module level variable of segments plugin. It should be removed once
 # segments becomes a default plugin.
