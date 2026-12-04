@@ -1,10 +1,4 @@
 - project:
-    vars:
-      devstack_localrc:
-        Q_USE_ROOTWRAP: False
-      grenade_devstack_localrc:
-        shared:
-          Q_USE_ROOTWRAP: False
     templates:
       - integrated-gate-networking
       - neutron-tempest-plugin-jobs

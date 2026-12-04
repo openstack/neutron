@@ -145,9 +145,9 @@ def wait_until_no_listen_pids_namespace(namespace, timeout=SIGTERM_WAITTIME):
     # NOTE(dalvarez): This function can block forever if
     # find_listen_pids_in_namespace never returns which is really unlikely. We
     # can't use wait_until_true because we might get interrupted by eventlet
-    # Timeout during our I/O with the privsep daemon and that will lead to
-    # errors in subsequent calls to utils.execute grabbing always the output
-    # of the previous command
+    # Timeout during our I/O with rootwrap daemon and that will lead to errors
+    # in subsequent calls to utils.execute grabbing always the output of the
+    # previous command
     start = end = time.time()
     while end - start < timeout:
         if not priv_utils.find_listen_pids_namespace(namespace):

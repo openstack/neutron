@@ -116,9 +116,9 @@ class AsyncProcess:
         self._stderr_lines = python_queue.Queue()
 
     def is_active(self):
-        # If using sudo as a root_helper, we have to wait until sudo
-        # spawns the process. self.pid will make sure to get the
-        # correct pid.
+        # If using sudo rootwrap as a root_helper, we have to wait until sudo
+        # spawns rootwrap and rootwrap spawns the process. self.pid will make
+        # sure to get the correct pid.
         return utils.pid_invoked_with_cmdline(
             self.pid, self.cmd_without_namespace,
             process_name=self.process_name)

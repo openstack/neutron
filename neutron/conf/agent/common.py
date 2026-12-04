@@ -59,10 +59,11 @@ RA_OPTS = [
 
 ROOT_HELPER_OPTS = [
     cfg.StrOpt('root_helper', default='sudo',
-               help=_("Root helper application. By default, no external "
-                      "application is used: the commands are executed with "
-                      "'sudo'. Any other application should be specified "
-                      "here, prepending the command and its arguments.")),
+               help=_("Root helper application. "
+                      "Use 'sudo neutron-rootwrap /etc/neutron/rootwrap.conf' "
+                      "to use the real root filter facility. Change to 'sudo' "
+                      "to skip the filtering and just run the command "
+                      "directly.")),
     cfg.BoolOpt('use_helper_for_ns_read',
                 default=True,
                 help=_("Use the root helper when listing the namespaces on a "
@@ -70,6 +71,20 @@ ROOT_HELPER_OPTS = [
                        "security configuration. If the root helper is "
                        "not required, set this to False for a performance "
                        "improvement.")),
+    # We can't just use root_helper=sudo neutron-rootwrap-daemon $cfg because
+    # it isn't appropriate for long-lived processes spawned with create_process
+    # Having a bool use_rootwrap_daemon option precludes specifying the
+    # rootwrap daemon command, which may be necessary for Xen?
+    cfg.StrOpt('root_helper_daemon',
+               help=_("""
+Root helper daemon application to use when possible.
+
+Use 'sudo neutron-rootwrap-daemon /etc/neutron/rootwrap.conf' to run rootwrap
+in "daemon mode" which has been reported to improve performance at scale. For
+more information on running rootwrap in "daemon mode", see:
+
+https://docs.openstack.org/oslo.rootwrap/latest/user/usage.html#daemon-mode
+""")),
 ]
 
 AGENT_STATE_OPTS = [

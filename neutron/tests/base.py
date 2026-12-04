@@ -165,6 +165,10 @@ def get_rootwrap_cmd():
     return os.environ.get('OS_ROOTWRAP_CMD', SUDO_CMD)
 
 
+def get_rootwrap_daemon_cmd():
+    return os.environ.get('OS_ROOTWRAP_DAEMON_CMD')
+
+
 class AttributeDict(dict):
 
     """Provide attribute access (dict.key) to dictionary values."""
@@ -469,6 +473,8 @@ class BaseTestCase(DietTestCase):
         agent_config.register_root_helper(cfg.CONF)
         self.config(group='AGENT',
                     root_helper=get_rootwrap_cmd())
+        self.config(group='AGENT',
+                    root_helper_daemon=get_rootwrap_daemon_cmd())
 
     def _simulate_concurrent_requests_process_and_raise(self, calls, args):
         self._simulate_concurrent_requests_process(calls, args,

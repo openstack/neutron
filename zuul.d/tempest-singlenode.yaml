@@ -353,6 +353,7 @@
       - openstack/oslo.policy
       - openstack/oslo.privsep
       - openstack/oslo.reports
+      - openstack/oslo.rootwrap
       - openstack/oslo.serialization
       - openstack/oslo.service
       - openstack/oslo.utils
@@ -663,6 +664,7 @@
       - openstack/oslo.policy
       - openstack/oslo.privsep
       - openstack/oslo.reports
+      - openstack/oslo.rootwrap
       - openstack/oslo.serialization
       - openstack/oslo.service
       - openstack/oslo.utils

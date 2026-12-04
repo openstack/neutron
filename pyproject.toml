@@ -306,6 +306,8 @@ neutron-netns-cleanup = "neutron.cmd.netns_cleanup:main"
 neutron-openvswitch-agent = "neutron.cmd.agents.ovs_neutron_agent:main"
 neutron-ovs-cleanup = "neutron.cmd.ovs_cleanup:main"
 neutron-rpc-server = "neutron.cmd.server:main_rpc"
+neutron-rootwrap = "oslo_rootwrap.cmd:main"
+neutron-rootwrap-daemon = "oslo_rootwrap.cmd:daemon"
 neutron-usage-audit = "neutron.cmd.usage_audit:main"
 neutron-metering-agent = "neutron.cmd.services.metering_agent:main"
 neutron-sriov-nic-agent = "neutron.cmd.plugins.sriov_nic_neutron_agent:main"
@@ -332,6 +334,10 @@ include = ["neutron*"]
 [tool.setuptools.data-files]
 "etc/neutron" = [
     "etc/neutron/api-paste.ini",
+    "etc/neutron/rootwrap.conf",
+]
+"etc/neutron/rootwrap.d" = [
+    "etc/neutron/rootwrap.d/*",
 ]
 
 [tool.coverage.run]
