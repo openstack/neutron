@@ -1,0 +1,23 @@
+---
+upgrade:
+  - |
+    The default ``create_port:device_id``, ``create_port:device_owner``,
+    ``update_port:device_id`` and ``update_port:device_owner`` policies now
+    only allow admin and service users, or a project member or network owner
+    whose request also carries a service token (``service_roles:service``).
+    Services like Nova and Ironic that set these attributes when creating
+    ports on behalf of users must send a service token along with the user
+    token (``send_service_user_token=True``). Tooling that sets them with a
+    plain project member identity (Heat templates, Terraform, ...) should be
+    reviewed. Operators who need to keep the previous behaviour can override
+    these policies.
+security:
+  - |
+    Project members can no longer set ``device_id`` and ``device_owner`` on
+    ports. Those attributes are only meaningful to the service owning the
+    device (Nova, Octavia, Ironic, Manila, ...) and nothing validated that
+    the referenced device belonged to the caller. A member could make a port
+    appear attached to any instance, including one of another project, and
+    have Neutron send port events to Nova for that instance. For more
+    information, see bug
+    `1986969 <https://bugs.launchpad.net/neutron/+bug/1986969>`_.

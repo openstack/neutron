@@ -2022,6 +2022,9 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
                 self.assertIsNone(gw_info)
 
     def test_create_router_port_with_device_id_of_other_projects_router(self):
+        # Setting device_id requires the admin or service role. Admin
+        # bypasses the device_id ownership check, so use a service user
+        # scoped to project_a to exercise it.
         with self.router() as admin_router:
             with self.network(project_id='project_a') as n:
                 with self.subnet(network=n):
@@ -2031,6 +2034,7 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
                             project_id='project_a',
                             device_id=admin_router['router']['id'],
                             device_owner=device_owner,
+                            is_service=True,
                             expected_res_status=exc.HTTPConflict.code)
 
     def test_create_non_router_port_device_id_of_other_projects_router_update(
@@ -2045,12 +2049,14 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
                         port_res = self._create_port(
                             self.fmt, n['network']['id'],
                             project_id='project_a',
-                            device_id=admin_router['router']['id'])
+                            device_id=admin_router['router']['id'],
+                            is_service=True)
                         port = self.deserialize(self.fmt, port_res)
                         data = {'port': {'device_owner': device_owner}}
                         self._update('ports', port['port']['id'], data,
                                      expected_code=exc.HTTPConflict.code,
-                                     request_project_id='project_a')
+                                     request_project_id='project_a',
+                                     as_service=True)
 
     def test_update_port_device_id_to_different_projects_router(self):
         with self.router() as admin_router:
@@ -2064,6 +2070,43 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
                                 {'device_id': admin_router['router']['id']}}
                         self._update('ports', port['port_id'], data,
                                      expected_code=exc.HTTPConflict.code,
+                                     request_project_id='project_a',
+                                     as_service=True)
+
+    def test_create_port_with_device_id_and_owner_as_member_forbidden(self):
+        # device_id and device_owner can only be set by admin or service
+        # users, so a project member is rejected before any ownership check.
+        with self.router(project_id='project_a') as project_router:
+            with self.network(project_id='project_a') as n:
+                with self.subnet(network=n):
+                    self._create_port(
+                        self.fmt, n['network']['id'],
+                        project_id='project_a',
+                        device_id=project_router['router']['id'],
+                        expected_res_status=exc.HTTPForbidden.code)
+                    for device_owner in lib_constants.ROUTER_INTERFACE_OWNERS:
+                        self._create_port(
+                            self.fmt, n['network']['id'],
+                            project_id='project_a',
+                            device_owner=device_owner,
+                            expected_res_status=exc.HTTPForbidden.code)
+
+    def test_update_port_device_id_and_owner_as_member_forbidden(self):
+        with self.router(project_id='project_a') as project_router:
+            with self.network(project_id='project_a') as n:
+                with self.subnet(network=n):
+                    port = self.deserialize(self.fmt, self._create_port(
+                        self.fmt, n['network']['id'],
+                        project_id='project_a'))
+                    data = {'port':
+                            {'device_id': project_router['router']['id']}}
+                    self._update('ports', port['port']['id'], data,
+                                 expected_code=exc.HTTPForbidden.code,
+                                 request_project_id='project_a')
+                    for device_owner in lib_constants.ROUTER_INTERFACE_OWNERS:
+                        data = {'port': {'device_owner': device_owner}}
+                        self._update('ports', port['port']['id'], data,
+                                     expected_code=exc.HTTPForbidden.code,
                                      request_project_id='project_a')
 
     def test_router_add_gateway_invalid_network_returns_400(self):
@@ -4053,7 +4096,8 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
             port_res = self._create_port(
                 self.fmt, n['network']['id'],
                 project_id=n['network']['project_id'], device_id='PENDING',
-                device_owner=lib_constants.DEVICE_OWNER_FLOATINGIP)
+                device_owner=lib_constants.DEVICE_OWNER_FLOATINGIP,
+                is_admin=True)
             port = self.deserialize(self.fmt, port_res)
             plugin._clean_garbage()
             # first call should just have marked it as a candidate so port
@@ -4098,7 +4142,8 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
             port_res = self._create_port(
                 self.fmt, n['network']['id'],
                 project_id=n['network']['project_id'], device_id='PENDING',
-                device_owner=lib_constants.DEVICE_OWNER_FLOATINGIP)
+                device_owner=lib_constants.DEVICE_OWNER_FLOATINGIP,
+                is_admin=True)
             port = self.deserialize(self.fmt, port_res)
             plugin._clean_garbage()
             # first call should just have marked it as a candidate so port
@@ -4106,7 +4151,7 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
             port = self._show('ports', port['port']['id'])
             self.assertEqual('PENDING', port['port']['device_id'])
             data = {'port': {'device_id': 'something_else'}}
-            self._update('ports', port['port']['id'], data)
+            self._update('ports', port['port']['id'], data, as_admin=True)
             # now that the device ID has changed, the janitor shouldn't delete
             plugin._clean_garbage()
             self._show('ports', port['port']['id'])

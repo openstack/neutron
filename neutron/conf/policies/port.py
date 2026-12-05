@@ -106,11 +106,22 @@ rules = [
             deprecated_reason=DEPRECATED_REASON,
             deprecated_since=versionutils.deprecated.WALLABY)
     ),
+    # device_id and device_owner are owned by the service the port is
+    # attached to (Nova, Octavia, ...): admin/service users, or a project
+    # member/network owner whose request carries a service token, can set
+    # them.
     policy.DocumentedRuleDefault(
         name='create_port:device_id',
         check_str=neutron_policy.policy_or(
-            lib_rules.ADMIN_OR_PROJECT_MEMBER,
-            lib_rules.SERVICE),
+            lib_rules.ADMIN_OR_SERVICE,
+            '(' + neutron_policy.policy_and(
+                'service_roles:service',
+                '(' + neutron_policy.policy_or(
+                    base.NET_OWNER_MEMBER,
+                    lib_rules.PROJECT_MEMBER,
+                ) + ')',
+            ) + ')',
+        ),
         scope_types=['project'],
         description='Specify ``device_id`` attribute when creating a port',
         operations=ACTION_POST,
@@ -123,9 +134,14 @@ rules = [
     policy.DocumentedRuleDefault(
         name='create_port:device_owner',
         check_str=neutron_policy.policy_or(
-            'not rule:network_device',
             lib_rules.ADMIN_OR_SERVICE,
-            base.NET_OWNER_MEMBER
+            '(' + neutron_policy.policy_and(
+                'service_roles:service',
+                '(' + neutron_policy.policy_or(
+                    base.NET_OWNER_MEMBER,
+                    lib_rules.PROJECT_MEMBER,
+                ) + ')',
+            ) + ')',
         ),
         scope_types=['project'],
         description='Specify ``device_owner`` attribute when creating a port',
@@ -496,8 +512,15 @@ rules = [
     policy.DocumentedRuleDefault(
         name='update_port:device_id',
         check_str=neutron_policy.policy_or(
-            lib_rules.ADMIN_OR_PROJECT_MEMBER,
-            lib_rules.SERVICE),
+            lib_rules.ADMIN_OR_SERVICE,
+            '(' + neutron_policy.policy_and(
+                'service_roles:service',
+                '(' + neutron_policy.policy_or(
+                    base.NET_OWNER_MEMBER,
+                    lib_rules.PROJECT_MEMBER,
+                ) + ')',
+            ) + ')',
+        ),
         scope_types=['project'],
         description='Update ``device_id`` attribute of a port',
         operations=ACTION_PUT,
@@ -510,9 +533,14 @@ rules = [
     policy.DocumentedRuleDefault(
         name='update_port:device_owner',
         check_str=neutron_policy.policy_or(
-            'not rule:network_device',
             lib_rules.ADMIN_OR_SERVICE,
-            base.NET_OWNER_MEMBER,
+            '(' + neutron_policy.policy_and(
+                'service_roles:service',
+                '(' + neutron_policy.policy_or(
+                    base.NET_OWNER_MEMBER,
+                    lib_rules.PROJECT_MEMBER,
+                ) + ')',
+            ) + ')',
         ),
         scope_types=['project'],
         description='Update ``device_owner`` attribute of a port',

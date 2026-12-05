@@ -343,7 +343,8 @@ class TestNBDbResources(base.TestOVNFunctionalBase):
                                          {'ip_version': 4,
                                           'opt_name': 'ntp-server',
                                           'opt_value': '8.8.8.8'}]}}
-        port_req = self.new_create_request('ports', data, self.fmt)
+        port_req = self.new_create_request('ports', data, self.fmt,
+                                           as_admin=True)
         port_res = port_req.get_response(self.api)
         p1 = self.deserialize(self.fmt, port_res)
 
@@ -378,7 +379,8 @@ class TestNBDbResources(base.TestOVNFunctionalBase):
                                           'opt_name': 'dns-server',
                                           'opt_value': '20.20.20.20'}]}}
 
-        port_req = self.new_create_request('ports', data, self.fmt)
+        port_req = self.new_create_request('ports', data, self.fmt,
+                                           as_admin=True)
         port_res = port_req.get_response(self.api)
         p2 = self.deserialize(self.fmt, port_res)
 
@@ -410,7 +412,8 @@ class TestNBDbResources(base.TestOVNFunctionalBase):
                                          {'ip_version': 6,
                                           'opt_name': 'domain-search',
                                           'opt_value': 'foo-domain'}]}}
-        port_req = self.new_create_request('ports', data, self.fmt)
+        port_req = self.new_create_request('ports', data, self.fmt,
+                                           as_admin=True)
         port_res = port_req.get_response(self.api)
         p3 = self.deserialize(self.fmt, port_res)
         expected_dhcp_options_rows['v6-' + p3['port']['id']] = {
@@ -439,7 +442,8 @@ class TestNBDbResources(base.TestOVNFunctionalBase):
                                          {'ip_version': 6,
                                           'opt_name': 'domain-search',
                                           'opt_value': 'bar-domain'}]}}
-        port_req = self.new_create_request('ports', data, self.fmt)
+        port_req = self.new_create_request('ports', data, self.fmt,
+                                           as_admin=True)
         port_res = port_req.get_response(self.api)
         p4 = self.deserialize(self.fmt, port_res)
         expected_dhcp_options_rows['v6-' + p4['port']['id']] = {
@@ -477,7 +481,8 @@ class TestNBDbResources(base.TestOVNFunctionalBase):
                      'device_owner': 'compute:None',
                      'fixed_ips': [{'subnet_id': subnet['id']},
                                    {'subnet_id': subnet_v6['id']}]}}
-        port_req = self.new_create_request('ports', data, self.fmt)
+        port_req = self.new_create_request('ports', data, self.fmt,
+                                           as_admin=True)
         port_res = port_req.get_response(self.api)
         p5 = self.deserialize(self.fmt, port_res)
 
@@ -664,7 +669,8 @@ class TestNBDbResources(base.TestOVNFunctionalBase):
                                          {'ip_version': 6,
                                           'opt_name': 'dns-server',
                                           'opt_value': 'aef0::100'}]}}
-        port_req = self.new_create_request('ports', data, self.fmt)
+        port_req = self.new_create_request('ports', data, self.fmt,
+                                           as_admin=True)
         port_res = port_req.get_response(self.api)
         p1 = self.deserialize(self.fmt, port_res)['port']
 
@@ -1035,7 +1041,7 @@ class TestDNSRecords(base.TestOVNFunctionalBase):
         port_kwargs = {'arg_list': (dns_apidef.DNSNAME,),
                        dns_apidef.DNSNAME: 'n1p1'}
         res = self._create_port(self.fmt, nets[0]['network']['id'],
-                                device_id='n1p1', **port_kwargs)
+                                device_id='n1p1', is_admin=True, **port_kwargs)
         n1p1 = self.deserialize(self.fmt, res)
         port_ips = " ".join([f['ip_address']
                              for f in n1p1['port']['fixed_ips']])
@@ -1056,7 +1062,7 @@ class TestDNSRecords(base.TestOVNFunctionalBase):
         # Create another port, but don't set dns_name. dns record should not
         # be updated.
         res = self._create_port(self.fmt, nets[1]['network']['id'],
-                                device_id='n2p1')
+                                device_id='n2p1', is_admin=True)
         n2p1 = self.deserialize(self.fmt, res)
         self._validate_dns_records(expected_dns_records)
 
@@ -1085,7 +1091,7 @@ class TestDNSRecords(base.TestOVNFunctionalBase):
         port_kwargs = {'arg_list': (dns_apidef.DNSNAME,),
                        dns_apidef.DNSNAME: 'n1p2'}
         res = self._create_port(self.fmt, nets[0]['network']['id'],
-                                device_id='n1p1', **port_kwargs)
+                                device_id='n1p1', is_admin=True, **port_kwargs)
         n1p2 = self.deserialize(self.fmt, res)
         port_ips = " ".join([f['ip_address']
                              for f in n1p2['port']['fixed_ips']])
@@ -1104,7 +1110,8 @@ class TestDNSRecords(base.TestOVNFunctionalBase):
         # Remove device_id from n1p1
         body = {'device_id': ''}
         data = {'port': body}
-        req = self.new_update_request('ports', data, n1p1['port']['id'])
+        req = self.new_update_request('ports', data, n1p1['port']['id'],
+                                      as_admin=True)
         res = req.get_response(self.api)
         self.assertEqual(200, res.status_int)
         expected_dns_records[0]['records'].pop('n1p1')

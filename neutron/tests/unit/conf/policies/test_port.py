@@ -979,24 +979,25 @@ class ProjectManagerTests(AdminTests):
         self._assert_network_owner_policy('create_port')
 
     def test_create_port_with_device_id(self):
-        self.assertTrue(
-            policy.enforce(self.context, 'create_port:device_id',
-                           self.target))
+        # device_id is restricted to admin and service roles only
+        self.assertRaises(
+            base_policy.PolicyNotAuthorized,
+            policy.enforce, self.context, 'create_port:device_id',
+            self.target)
         self.assertRaises(
             base_policy.PolicyNotAuthorized,
             policy.enforce, self.context, 'create_port:device_id',
             self.alt_target)
 
     def test_create_port_with_device_owner(self):
-        target = self.target.copy()
-        target['device_owner'] = 'network:test'
-        alt_target = self.alt_target.copy()
-        alt_target['device_owner'] = 'network:test'
-        target_net_alt_target = self.target_net_alt_target.copy()
-        target_net_alt_target['device_owner'] = 'network:test'
-        self._assert_network_owner_policy(
-            'create_port:device_owner', target, alt_target,
-            target_net_alt_target)
+        for device_owner in ('network:test', 'compute:nova', 'Octavia'):
+            target, alt_target = self._get_targets_with_device_owner(
+                device_owner)
+            target_net_alt_target = self.target_net_alt_target.copy()
+            target_net_alt_target['device_owner'] = device_owner
+            self._assert_denied_network_owner_policy(
+                'create_port:device_owner', target, alt_target,
+                target_net_alt_target)
 
     def test_create_port_with_mac_address(self):
         self._assert_network_owner_policy('create_port:mac_address')
@@ -1176,23 +1177,25 @@ class ProjectManagerTests(AdminTests):
             policy.enforce, self.context, 'update_port', self.alt_target)
 
     def test_update_port_with_device_id(self):
-        self.assertTrue(
-            policy.enforce(self.context, 'update_port:device_id', self.target))
+        # device_id is restricted to admin and service roles only
+        self.assertRaises(
+            base_policy.PolicyNotAuthorized,
+            policy.enforce, self.context, 'update_port:device_id',
+            self.target)
         self.assertRaises(
             base_policy.PolicyNotAuthorized,
             policy.enforce, self.context, 'update_port:device_id',
             self.alt_target)
 
     def test_update_port_with_device_owner(self):
-        target = self.target.copy()
-        target['device_owner'] = 'network:test'
-        alt_target = self.alt_target.copy()
-        alt_target['device_owner'] = 'network:test'
-        target_net_alt_target = self.target_net_alt_target.copy()
-        target_net_alt_target['device_owner'] = 'network:test'
-        self._assert_network_owner_policy(
-            'update_port:device_owner', target, alt_target,
-            target_net_alt_target)
+        for device_owner in ('network:test', 'compute:nova', 'Octavia'):
+            target, alt_target = self._get_targets_with_device_owner(
+                device_owner)
+            target_net_alt_target = self.target_net_alt_target.copy()
+            target_net_alt_target['device_owner'] = device_owner
+            self._assert_denied_network_owner_policy(
+                'update_port:device_owner', target, alt_target,
+                target_net_alt_target)
 
     def test_update_port_with_mac_address(self):
         self._assert_network_owner_policy('update_port:mac_address')
@@ -1833,3 +1836,41 @@ class ProjectMemberServiceTokenTests(PortAPITestCase):
         self.assertRaises(
             base_policy.PolicyNotAuthorized,
             policy.enforce, self.context, 'delete_port', alt_target)
+
+    def test_create_port_with_device_id(self):
+        self.assertTrue(
+            policy.enforce(self.context, 'create_port:device_id',
+                           self.target))
+        self.assertRaises(
+            base_policy.PolicyNotAuthorized,
+            policy.enforce, self.context, 'create_port:device_id',
+            self.alt_target)
+
+    def test_update_port_with_device_id(self):
+        self.assertTrue(
+            policy.enforce(self.context, 'update_port:device_id',
+                           self.target))
+        self.assertRaises(
+            base_policy.PolicyNotAuthorized,
+            policy.enforce, self.context, 'update_port:device_id',
+            self.alt_target)
+
+    def test_create_port_with_device_owner(self):
+        target, alt_target = self._get_targets_with_device_owner(
+            'compute:nova')
+        self.assertTrue(
+            policy.enforce(self.context, 'create_port:device_owner', target))
+        self.assertRaises(
+            base_policy.PolicyNotAuthorized,
+            policy.enforce, self.context, 'create_port:device_owner',
+            alt_target)
+
+    def test_update_port_with_device_owner(self):
+        target, alt_target = self._get_targets_with_device_owner(
+            'compute:nova')
+        self.assertTrue(
+            policy.enforce(self.context, 'update_port:device_owner', target))
+        self.assertRaises(
+            base_policy.PolicyNotAuthorized,
+            policy.enforce, self.context, 'update_port:device_owner',
+            alt_target)

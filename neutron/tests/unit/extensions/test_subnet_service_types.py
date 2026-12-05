@@ -204,7 +204,8 @@ class SubnetServiceTypesExtensionTestCase(
         port = self._create_port(self.fmt,
                                  net_id=network['id'],
                                  project_id=network['project_id'],
-                                 device_owner=matching_type)
+                                 device_owner=matching_type,
+                                 is_admin=True)
         self._assert_port_res(port, matching_type, service_subnet, True)
 
     def test_create_port_without_matching_service_type(self, fallback=True):
@@ -226,7 +227,8 @@ class SubnetServiceTypesExtensionTestCase(
         port = self._create_port(self.fmt,
                                  net_id=network['id'],
                                  project_id=network['project_id'],
-                                 device_owner=matching_type)
+                                 device_owner=matching_type,
+                                 is_admin=True)
         self._assert_port_res(port, matching_type, subnet, fallback)
 
     def test_create_port_without_matching_service_type_no_fallback(self):
@@ -278,7 +280,8 @@ class SubnetServiceTypesExtensionTestCase(
         port = self._create_port(self.fmt,
                                  net_id=network['id'],
                                  project_id=network['project_id'],
-                                 device_owner=service_type)
+                                 device_owner=service_type,
+                                 is_admin=True)
         self._assert_port_res(port, service_type, subnet, fallback,
                               error='IpAddressGenerationFailure')
 
@@ -297,7 +300,8 @@ class SubnetServiceTypesExtensionTestCase(
                                  net_id=network['id'],
                                  project_id=network['project_id'],
                                  fixed_ips=[{'subnet_id': subnet['id']}],
-                                 device_owner='network:dhcp')
+                                 device_owner='network:dhcp',
+                                 is_admin=True)
         self._assert_port_res(port, 'network:dhcp', subnet, enable_dhcp)
 
     def test_create_dhcp_port_compute_subnet_no_dhcp(self):
@@ -317,7 +321,8 @@ class SubnetServiceTypesExtensionTestCase(
         port = self._create_port(self.fmt,
                                  net_id=network['id'],
                                  project_id=network['project_id'],
-                                 device_owner=service_type)
+                                 device_owner=service_type,
+                                 is_admin=True)
         port = self.deserialize('json', port)['port']
         # Update the port's fixed_ips. It's ok to reuse the same IP it already
         # has.

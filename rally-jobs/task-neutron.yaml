@@ -238,8 +238,7 @@
               ports_per_network: 5
               port_update_args:
                   admin_state_up: False
-                  device_id: "dummy_id"
-                  device_owner: "dummy_owner"
+                  description: "updated_port_description"
           runner:
             constant:
               times: 40

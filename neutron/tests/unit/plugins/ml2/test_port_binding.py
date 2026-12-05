@@ -667,8 +667,8 @@ class ExtendedPortBindingTestCase(test_plugin.NeutronDbPluginV2TestCase):
     def test_activate_port_binding_for_non_compute_owner(self):
         port, new_binding = self._create_port_and_binding()
         data = {'port': {'device_owner': ''}}
-        self.new_update_request('ports', data, port['id'],
-                                self.fmt).get_response(self.api)
+        self.new_update_request('ports', data, port['id'], self.fmt,
+                                as_admin=True).get_response(self.api)
         response = self._activate_port_binding(port['id'], self.host)
         self.assertEqual(webob.exc.HTTPBadRequest.code,
                          response.status_int)
