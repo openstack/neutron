@@ -295,11 +295,14 @@ def delete_svd(br_evpn, vxlan_evpn):
 @privileged.default.entrypoint
 def add_vni(br_evpn, vxlan_evpn, svi_name, lo_name, vni, vid, vrf_name, mac,
             br_mtu):
-    """Map a VNI to the SVD, existing sub-resources are skipped."""
+    """Map a VNI to the SVD, existing sub-resources are skipped.
+
+    Pass None as vrf_name to leave the SVI in the default VRF.
+    """
     with priv_ip_lib.get_iproute(None) as ipr:
         br_idx = _link_idx(ipr, br_evpn)
         vxlan_idx = _link_idx(ipr, vxlan_evpn)
-        vrf_idx = _link_idx(ipr, vrf_name)
+        vrf_idx = _link_idx(ipr, vrf_name) if vrf_name is not None else 0
 
         # bridge vlan add dev <br_evpn> vid <vid> self
         _add_vlan_filter(
