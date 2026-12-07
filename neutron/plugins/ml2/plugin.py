@@ -548,6 +548,9 @@ class Ml2Plugin(db_base_plugin_v2.NeutronDbPluginV2,
 
         ports = ports_obj.Port.get_ports_by_binding_type_and_host(
             context, portbindings.VIF_TYPE_BINDING_FAILED, host)
+        # Many of the ports on a host usually share a few networks, so only
+        # fetch each network once.
+        network_cache = {}
         for port in ports:
             binding = self._get_binding_for_host(port.bindings, host)
             if not binding:
@@ -556,7 +559,10 @@ class Ml2Plugin(db_base_plugin_v2.NeutronDbPluginV2,
                           {'port_id': port.id, 'host': host})
                 continue
             port_dict = self._make_port_dict(port.db_obj)
-            network = self.get_network(context, port.network_id)
+            network = network_cache.get(port.network_id)
+            if network is None:
+                network = self.get_network(context, port.network_id)
+                network_cache[port.network_id] = network
             try:
                 levels = db.get_binding_level_objs(
                     context, port.id, binding.host)
