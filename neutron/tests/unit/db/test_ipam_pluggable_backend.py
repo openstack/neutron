@@ -35,6 +35,7 @@ from neutron.ipam import requests as ipam_req
 from neutron.objects import network as network_obj
 from neutron.objects import ports as port_obj
 from neutron.objects import subnet as obj_subnet
+from neutron.tests import base
 from neutron.tests.common import test_db_base_plugin_v2 as test_db_base
 
 
@@ -980,6 +981,44 @@ class TestDbBasePluginIpam(test_db_base.NeutronDbPluginV2TestCase):
         mocks['ipam']._ipam_allocate_ips.assert_called_once_with(
             context, mocks['driver'], db_port,
             changes.remove, revert_on_fail=False)
+
+
+class TestGetFailedIps(base.BaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.backend = ipam_pluggable_backend.IpamPluggableBackend()
+
+    @staticmethod
+    def _ips(*addresses):
+        return [{'ip_address': address,
+                 'subnet_id': uuidutils.generate_uuid()}
+                for address in addresses]
+
+    def test_no_success_ips(self):
+        all_ips = self._ips('10.0.0.1', '10.0.0.2')
+        self.assertEqual(['10.0.0.1', '10.0.0.2'],
+                         list(self.backend._get_failed_ips(all_ips, [])))
+
+    def test_all_ips_succeeded(self):
+        all_ips = self._ips('10.0.0.1', '10.0.0.2')
+        self.assertEqual(
+            [], list(self.backend._get_failed_ips(all_ips, all_ips)))
+
+    def test_some_ips_failed(self):
+        all_ips = self._ips('10.0.0.1', '10.0.0.2', '10.0.0.3')
+        success_ips = [all_ips[1]]
+        self.assertEqual(['10.0.0.1', '10.0.0.3'],
+                         list(self.backend._get_failed_ips(all_ips,
+                                                           success_ips)))
+
+    def test_success_ips_in_different_order(self):
+        # Successful IPs may be listed in a different order than the
+        # requested ones; none of them must be reported as failed.
+        all_ips = self._ips('10.0.0.1', '10.0.0.2', '10.0.0.3')
+        success_ips = [all_ips[2], all_ips[1], all_ips[0]]
+        self.assertEqual(
+            [], list(self.backend._get_failed_ips(all_ips, success_ips)))
 
 
 class TestRollback(test_db_base.NeutronDbPluginV2TestCase):

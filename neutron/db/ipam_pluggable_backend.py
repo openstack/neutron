@@ -57,9 +57,9 @@ def is_neutron_built_in_router(context, router_id):
 class IpamPluggableBackend(ipam_backend_mixin.IpamBackendMixin):
 
     def _get_failed_ips(self, all_ips, success_ips):
-        ips_list = (ip_dict['ip_address'] for ip_dict in success_ips)
-        return (ip_dict['ip_address'] for ip_dict in all_ips
-                if ip_dict['ip_address'] not in ips_list)
+        success_addresses = {ip_dict['ip_address'] for ip_dict in success_ips}
+        return [ip_dict['ip_address'] for ip_dict in all_ips
+                if ip_dict['ip_address'] not in success_addresses]
 
     def _safe_rollback(self, func, *args, **kwargs):
         """Calls rollback actions and catch all exceptions.
