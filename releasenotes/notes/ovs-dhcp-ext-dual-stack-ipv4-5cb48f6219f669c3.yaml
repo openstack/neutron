@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    Fixed the DHCP extension of the OVS agent for dual-stack ports. The
+    DHCPv4 options were built from the first fixed IP of the port, so when
+    that one was the IPv6 address, the DHCPv4 responder failed and the
+    instance got no IPv4 address. The options are now built from the IPv4
+    fixed IP. See `bug 2120758
+    <https://bugs.launchpad.net/neutron/+bug/2120758>`_.
