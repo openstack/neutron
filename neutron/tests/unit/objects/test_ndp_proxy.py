@@ -23,6 +23,11 @@ class NDPProxyIfaceObjectTestCase(test_base.BaseObjectIfaceTestCase):
 
     _test_class = ndp_proxy.NDPProxy
 
+    def test_foreign_keys(self):
+        self.assertEqual(
+            {'Router': {'router_id': 'id'}, 'Port': {'port_id': 'id'}},
+            self._test_class.foreign_keys)
+
 
 class NDPProxyDbObjectTestCase(test_base.BaseDbObjectTestCase,
                                testlib_api.SqlTestCase):
@@ -40,6 +45,10 @@ class RouterNDPProxyStateIfaceObjectTestCase(
         test_base.BaseObjectIfaceTestCase):
 
     _test_class = ndp_proxy.RouterNDPProxyState
+
+    def test_foreign_keys(self):
+        self.assertEqual({'Router': {'router_id': 'id'}},
+                         self._test_class.foreign_keys)
 
 
 class RouterNDPProxyStateDbObjectTestCase(test_base.BaseDbObjectTestCase,
