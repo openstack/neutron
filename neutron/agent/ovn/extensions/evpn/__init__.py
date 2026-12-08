@@ -27,8 +27,8 @@ from neutron.agent.linux import nl_dispatcher
 from neutron.agent.linux import svd as linux_svd
 from neutron.agent.ovn.extensions.evpn import constants as evpn_const
 from neutron.agent.ovn.extensions.evpn import events as evpn_events
+from neutron.agent.ovn.extensions.evpn import frr as evpn_frr
 from neutron.agent.ovn.extensions.evpn import fsm
-from neutron.agent.ovn.extensions.evpn import fsm_frr_driver
 from neutron.agent.ovn.extensions.evpn import netlink_monitor
 from neutron.agent.ovn.extensions.evpn import svd
 from neutron.agent.ovn.extensions import extension_manager as ovn_ext_mgr
@@ -97,7 +97,7 @@ class EVPNAgentExtension(ovn_ext_mgr.OVNAgentExtension):
         vxlan_evpn = '%s%d' % (evpn_const.EVPN_VXLAN_IFNAME, 0)
         self.svd = svd.EvpnSvd(br_evpn=br_evpn, vxlan_evpn=vxlan_evpn)
         self._create_svd_with_free_port()
-        driver = fsm_frr_driver.FsmFrrVtyshDriver(
+        driver = evpn_frr.EvpnFrrVtyshDriver(
             peer_interface=CONF.ovn_evpn.bgp_local_interface,
             bgp_router_id=self.cfg.local_ip)
         self._evpn_fsm.setup(self.svd, self.cfg, driver)
