@@ -37,6 +37,7 @@ class TestBGPReconciler(base.TestOVNFunctionalBase):
         bgp_ovn.BgpOvnNbIdl._ovsdb_connection = None
         super().setUp()
         self.reconciler = reconciler.BGPTopologyReconciler()
+        self.reconciler.start()
 
         if not bgp_tests.is_policy_output_port_column_supported(
                 self.reconciler.nb_api.idl):
