@@ -29,18 +29,27 @@ class EVPNRouterVrfHandler(abc.ABC):
         pass
 
 
-@dataclass
-class EVPNRouterConfig:
-    """EVPN router configuration parameters."""
+@dataclass(kw_only=True)
+class BGPRouterConfig:
+    """BGP router configuration parameters."""
     asn: int
     bgp_router_id: str
+    bgp_password: str | None = None
+
+
+@dataclass(kw_only=True)
+class EVPNRouterConfig(BGPRouterConfig):
+    """EVPN router configuration parameters."""
     vrf_name: str
     vni: int
-    bgp_password: str | None = None
 
 
 class EVPNRouterDriver(abc.ABC):
     """Generic interface for an EVPN router driver."""
+
+    @abc.abstractmethod
+    def ensure_bgp_router(self, config: BGPRouterConfig) -> None:
+        """Ensures the default BGP router exists in the routing fabric."""
 
     @abc.abstractmethod
     def create_evpn_router(self, config: EVPNRouterConfig) -> None:

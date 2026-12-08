@@ -280,6 +280,27 @@ class TestFrrVtyshDriverConfiguration(base.BaseSudoTestCase):
         self.assertIn('vni 100', running_config)
         self.assertNotIn('password', running_config)
 
+    def test_ensure_bgp_router(self):
+        config = interface.BGPRouterConfig(
+            asn=65000, bgp_router_id='10.0.0.1')
+        self.driver.ensure_bgp_router(config)
+
+        running_config = self._get_running_config()
+        self.assertIn('router bgp 65000', running_config)
+        self.assertIn('bgp router-id 10.0.0.1', running_config)
+        self.assertIn('address-family l2vpn evpn', running_config)
+        self.assertIn('advertise-all-vni', running_config)
+        self.assertNotIn('router bgp 65000 vrf', running_config)
+
+    def test_ensure_bgp_router_idempotent(self):
+        self.driver.create_evpn_router(make_evpn_config(vni=100))
+        running_config = self._get_running_config()
+
+        self.driver.ensure_bgp_router(interface.BGPRouterConfig(
+            asn=65000, bgp_router_id='10.0.0.1'))
+
+        self.assertEqual(running_config, self._get_running_config())
+
     def test_create_evpn_router_with_bgp_password(self):
         password = 's3cret'
         config = make_evpn_config(vni=100, bgp_password=password)
