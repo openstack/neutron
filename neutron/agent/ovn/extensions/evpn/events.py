@@ -16,8 +16,6 @@
 from oslo_log import log
 from ovsdbapp.backend.ovs_idl import event as row_event
 
-from neutron.agent.ovn.extensions.evpn import exceptions as evpn_exc
-from neutron.agent.ovn.extensions.evpn import fsm as evpn_fsm
 from neutron.common.ovn import constants as ovn_const
 from neutron.services.evpn import constants as svc_const
 
@@ -26,8 +24,8 @@ LOG = log.getLogger(__name__)
 
 class EVPNAgentEvent(row_event.RowEvent):
 
-    def __init__(self, fsm, chassis):
-        self.fsm = fsm
+    def __init__(self, l3_manager, chassis):
+        self.l3_manager = l3_manager
         self.chassis = chassis
         super().__init__(self.EVENTS, self.TABLE, None)
 
@@ -73,12 +71,8 @@ class PortBindingLrpEvpnCreateEvent(EVPNPortBindingEvent):
         vrf = row.options[ovn_const.LR_OPTIONS_DR_VRF_NAME]
         vni = int(row.external_ids[svc_const.EVPN_LRP_VNI_EXT_ID_KEY])
         vid = int(row.external_ids[svc_const.EVPN_LRP_VLAN_EXT_ID_KEY])
-        try:
-            self.fsm.advance(evpn_fsm.EVPNEvent.PORT_BINDING_CREATE,
-                             vrf, mac=row.mac[0], vni=vni, vid=vid)
-        except evpn_exc.FSMIllegalTransition:
-            LOG.error("Unexpected FSM transition for VRF %s on %s",
-                      vrf, row.logical_port)
+        self.l3_manager.port_binding_created(
+            row.logical_port, vrf, mac=row.mac[0], vni=vni, vid=vid)
 
 
 class PortBindingLrpEvpnDeleteEvent(EVPNPortBindingEvent):
@@ -87,9 +81,4 @@ class PortBindingLrpEvpnDeleteEvent(EVPNPortBindingEvent):
 
     def run(self, event, row, old):
         vrf = row.options[ovn_const.LR_OPTIONS_DR_VRF_NAME]
-        try:
-            self.fsm.advance(evpn_fsm.EVPNEvent.PORT_BINDING_DELETE,
-                             vrf)
-        except evpn_exc.FSMIllegalTransition:
-            LOG.error("Unexpected FSM transition for VRF %s on %s",
-                      vrf, row.logical_port)
+        self.l3_manager.port_binding_deleted(row.logical_port, vrf)

@@ -21,7 +21,6 @@ from neutron_lib import constants as n_const
 
 from neutron.agent.ovn.extensions.evpn import constants as evpn_const
 from neutron.agent.ovn.extensions.evpn import exceptions as evpn_exc
-from neutron.agent.ovn.extensions.evpn import fsm
 
 
 LOG = log.getLogger(__name__)
@@ -39,10 +38,10 @@ class VrfHandler:
     messages from state changes.
     """
 
-    def __init__(self, evpn_fsm):
+    def __init__(self, l3_manager):
         self._known_vrfs = set()
         self._replay_vrfs = None
-        self._evpn_fsm = evpn_fsm
+        self._l3_manager = l3_manager
 
     def _is_in_replay(self):
         return self._replay_vrfs is not None
@@ -73,8 +72,7 @@ class VrfHandler:
         # Treat stale VRFs as deleted VRFs
         for vrf in stale_vrfs:
             LOG.debug("Stale VRF removed during replay (VRF %s)", vrf)
-            self._evpn_fsm.advance(
-                fsm.EVPNEvent.VRF_DELETE, vrf)
+            self._l3_manager.vrf_deleted(vrf)
         self._known_vrfs = self._replay_vrfs
         self._replay_vrfs = None
 
@@ -92,7 +90,7 @@ class VrfHandler:
         if evpnvrf not in self._known_vrfs:
             self._known_vrfs.add(evpnvrf)
             LOG.debug("VRF created: %s", evpnvrf)
-            self._evpn_fsm.advance(fsm.EVPNEvent.VRF_CREATE, evpnvrf)
+            self._l3_manager.vrf_created(evpnvrf)
 
     def handle_dellink(self, msg):
         try:
@@ -106,4 +104,4 @@ class VrfHandler:
             # VRF not previously tracked
             return
         LOG.debug("VRF deleted: %s", evpnvrf)
-        self._evpn_fsm.advance(fsm.EVPNEvent.VRF_DELETE, evpnvrf)
+        self._l3_manager.vrf_deleted(evpnvrf)
