@@ -1170,6 +1170,7 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
             'severity': severity,
             'match': match,
             'meter': meter,
+            'port_group': port_group,
             'external_ids': kwargs}
 
     def _validate_dhcp_opts(self, should_match=True):
@@ -1216,14 +1217,18 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
                 self.expected_dhcp_options_rows,
                 observed_monitor_dhcp_options_rows)
 
-    def _build_acl_to_compare(self, acl, extra_fields=None):
+    def _build_acl_to_compare(self, acl, extra_fields=None, port_group=None):
         acl_to_compare = {}
         for acl_key in getattr(acl, "_data", {}):
             try:
                 acl_to_compare[acl_key] = getattr(acl, acl_key)
             except AttributeError:
                 pass
-        return acl_utils.filter_acl_dict(acl_to_compare, extra_fields)
+        acl_to_compare = acl_utils.filter_acl_dict(acl_to_compare,
+                                                   extra_fields)
+        if port_group is not None:
+            acl_to_compare['port_group'] = port_group
+        return acl_to_compare
 
     def _validate_acls(self, should_match=True, db_duplicate_port=None):
         # Get the neutron DB ACLs.
@@ -1254,7 +1259,8 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
             for acl in getattr(row, 'acls', []):
                 plugin_acls.append(
                     self._build_acl_to_compare(
-                        acl, extra_fields=['external_ids']))
+                        acl, extra_fields=['external_ids'],
+                        port_group=row.name))
 
         # Get the list of ACLs stored in the OVN monitor IDL.
         monitor_acls = []
@@ -1263,7 +1269,8 @@ class TestOvnNbSync(base.TestOVNFunctionalBase):
                 monitor_acls.append(self._build_acl_to_compare(acl))
         for row in self.nb_api.tables['Port_Group'].rows.values():
             for acl in getattr(row, 'acls', []):
-                monitor_acls.append(self._build_acl_to_compare(acl))
+                monitor_acls.append(
+                    self._build_acl_to_compare(acl, port_group=row.name))
 
         self.ovn_log_driver.add_logging_options_to_acls(monitor_acls,
                                                         self.ctx)
