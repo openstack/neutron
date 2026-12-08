@@ -27,6 +27,19 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
 ]
 
+[dependency-groups]
+types = [
+    "mypy",
+    "types-PyMySQL",
+    "types-WebOb",
+    "types-decorator",
+    "types-httplib2",
+    "types-netaddr",
+    "types-psutil",
+    "types-requests",
+    "types-uWSGI",
+]
+
 [project.urls]
 "Bug Tracker" = "https://bugs.launchpad.net/neutron"
 "Documentation" = "https://docs.openstack.org/neutron"
@@ -359,10 +372,6 @@ show_column_numbers = true
 warn_unused_ignores = true
 # remove gradually as progress is made
 disable_error_code = ["import-untyped", "var-annotated"]
-files = "neutron"
-# NOTE: Gradually enable type checking for each package.
-# Finally, when the whole repo is migrated this option can be deleted
-# and rules applied to the whole repo.
 exclude = "(?x)(^neutron/tests/$)"
 
 [tool.ruff]
