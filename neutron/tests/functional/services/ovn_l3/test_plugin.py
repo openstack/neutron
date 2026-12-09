@@ -529,13 +529,11 @@ class TestRouter(base.TestOVNFunctionalBase):
             self._create_router('router%d' % i, gw_info=gw_info)
 
         # At this point we expect two gateways to be present in chassis1
-        # and two in chassis2. If schema supports L3 HA, we expect each
-        # chassis to host 2 priority 2 gateways and 2 priority 1 ones.
-        # Each chassis contains a dict of (priority, # of ports hosted).
-        # {1: 2, 2: 2} means that this chassis hosts 2 ports of prio 1
-        # and two ports of prio 2.
-        expected = {self.chassis1: {1: 2, 2: 2},
-                    self.chassis2: {1: 2, 2: 2}}
+        # and two in chassis2. Each chassis hosts 2 gateways at the
+        # highest priority and 2 at the next lower priority.
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        expected = {self.chassis1: {high: 2, high - 1: 2},
+                    self.chassis2: {high: 2, high - 1: 2}}
         sched_info = {}
         for row in self.nb_api.tables[
                 'Logical_Router_Port'].rows.values():
@@ -596,7 +594,9 @@ class TestRouter(base.TestOVNFunctionalBase):
             prio, count = next(iter(sched_info[ch].items()))
             self.assertEqual(num_networks, count)
             all_prios.add(prio)
-        self.assertEqual(set(range(1, num_chassis + 1)), all_prios)
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        self.assertEqual(
+            set(range(high - num_chassis + 1, high + 1)), all_prios)
 
     def test_gateway_chassis_least_loaded_scheduler_anti_affinity(self):
         ovn_client = self.l3_plugin._ovn_client
@@ -628,7 +628,7 @@ class TestRouter(base.TestOVNFunctionalBase):
                 len(chassis_list), ovn_const.MAX_GW_CHASSIS, ['physnet5']))
         # All LRPs of the same router share a single HA_Chassis_Group.
         # Verify each router's HCG has MAX_GW_CHASSIS entries with
-        # unique chassis and priorities covering [1, MAX_GW_CHASSIS].
+        # unique chassis and priorities starting at the highest priority.
         router_hcgs = {}
         for i in range(4):
             router = self._create_router('router-multi-gw%d' % i)
@@ -649,10 +649,11 @@ class TestRouter(base.TestOVNFunctionalBase):
                     router_hcgs[router['id']] = chassis
                     break
 
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
         for router_id, chassis_by_prio in router_hcgs.items():
             self.assertEqual(ovn_const.MAX_GW_CHASSIS, len(chassis_by_prio))
             self.assertEqual(
-                set(range(1, ovn_const.MAX_GW_CHASSIS + 1)),
+                set(range(high - ovn_const.MAX_GW_CHASSIS + 1, high + 1)),
                 set(chassis_by_prio.keys()))
 
     def test_gateway_chassis_least_loaded_scheduler_anti_affinity_count(self):
@@ -1167,7 +1168,8 @@ class TestRouter(base.TestOVNFunctionalBase):
         num_routers = len(self._create_routers_wait_pb(
             1, 5, gw_info=gw_info, bind_chassis=chassis4))
         self.l3_plugin.schedule_unhosted_gateways()
-        expected = {chassis4: {1: num_routers}}
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        expected = {chassis4: {high: num_routers}}
         self.assertEqual(expected, self._get_gwc_dict())
 
         # Add another chassis as a gateway chassis
@@ -1176,25 +1178,24 @@ class TestRouter(base.TestOVNFunctionalBase):
             other_config={'ovn-cms-options': 'enable-chassis-as-gw'})
         # Add a node as compute node. Compute node wont be
         # used to schedule the router gateway ports therefore
-        # priority values wont be changed. Therefore chassis4 would
-        # still have priority 2
+        # priority values wont be changed. chassis4 keeps the
+        # highest priority.
         self.add_fake_chassis(
             uuidutils.generate_uuid(), physical_nets=['physnet4'])
 
-        # Chassis4 should have all ports at Priority 2
+        # Chassis4 keeps the highest priority. Chassis5 is below it.
         self.l3_plugin.schedule_unhosted_gateways()
-        self.assertEqual({2: num_routers}, self._get_gwc_dict()[chassis4])
-        # Chassis5 should have all ports at Priority 1
-        self.assertEqual({1: num_routers}, self._get_gwc_dict()[chassis5])
+        self.assertEqual({high: num_routers}, self._get_gwc_dict()[chassis4])
+        self.assertEqual({high - 1: num_routers},
+                         self._get_gwc_dict()[chassis5])
 
         # delete chassis that hosts all the gateways
         self.del_fake_chassis(chassis4)
         self.l3_plugin.schedule_unhosted_gateways()
 
-        # As Chassis4 has been removed so all gateways that were
-        # hosted there are now primaries on chassis5 and have
-        # priority 1.
-        self.assertEqual({1: num_routers}, self._get_gwc_dict()[chassis5])
+        # Chassis4 has been removed. The remaining chassis is
+        # rescheduled as the only member and takes the highest priority.
+        self.assertEqual({high: num_routers}, self._get_gwc_dict()[chassis5])
 
     def test_gateway_chassis_rebalance_max_chassis(self):
         chassis_list = []
@@ -1268,9 +1269,10 @@ class TestRouter(base.TestOVNFunctionalBase):
             self.assertLess(len(wrap_txn.mock_calls), num_routers)
 
         # Ensure the added gateways are spread evenly on the added chassis.
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
         self.assertEqual(
-            {'chassis-01': {1: 2, 2: 2},
-             'chassis-02': {1: 2, 2: 2}},
+            {'chassis-01': {high: 2, high - 1: 2},
+             'chassis-02': {high: 2, high - 1: 2}},
             self._get_gwc_dict())
 
     def test_update_subnet_gateway_ipv6(self):
@@ -1400,9 +1402,10 @@ class TestRouter(base.TestOVNFunctionalBase):
         self.assertEqual(2, len(agents))
         agent_ids = {a['id'] for a in agents}
         self.assertEqual({self.chassis1, self.chassis2}, agent_ids)
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
         for agent in agents:
             self.assertIn('ha_chassis_priority', agent)
-            self.assertIn(agent['ha_chassis_priority'], [1, 2])
+            self.assertIn(agent['ha_chassis_priority'], (high - 1, high))
 
     def test_list_l3_agents_hosting_router_no_gateway(self):
         router = self._create_router('router_no_gw')

@@ -19,12 +19,19 @@ This is done by creating an ``HA_Chassis_Group`` with multiple
 ``Logical_Router_Port`` in the OVN Northbound database. An ``HA_Chassis``
 register is a link to a ``Chassis`` register and a priority. For the
 same ``Logical_Router_Port``, all ``HA_Chassis`` assigned will have
-a different priority, starting from 1 (the lowest priority) up to the number of
-``HA_Chassis`` assigned.
+a different priority. The active chassis uses
+``HA_CHASSIS_GROUP_HIGHEST_PRIORITY`` (32767). Each backup chassis
+uses the next lower value.
 
 The maximum number of ``HA_Chassis`` that can be assigned to a
-``Logical_Router_Port`` is 5. This number is hardcoded. That means in Neutron
-the highest priority an ``HA_Chassis`` will have is 5.
+``Logical_Router_Port`` is 5. This number is hardcoded.
+
+.. note::
+
+   Previous versions assigned router gateway priorities in the range
+   1..5. A maintenance task rewrites those groups onto the 32767
+   ladder without changing the chassis order, so the active gateway
+   does not move.
 
 If no gateway chassis are available during the ``Logical_Router_Port``
 scheduling, no ``HA_Chassis_Group`` will be created and no value will be set
@@ -67,9 +74,12 @@ list of available candidates and will assign, per priority, the least loaded
 chassis. That means this scheduler will not only consider the chassis with
 bound ``Logical_Router_Port`` (highest priority gateway chassis), but it will
 balance also the lower priority assignations. This is done by (1) iterating
-over the list of priorities (from 1 to the number of chassis to schedule), (2)
-creating a list of ``Logical_Router_Port`` assigned to each ``Chassis`` **on
-the select priority** and (3) selecting the least loaded ``Chassis``
+over the priority slots from the highest priority down, (2) creating a list
+of ``Logical_Router_Port`` assigned to each ``Chassis`` **on the selected
+priority** and (3) selecting the least loaded ``Chassis``. Only priorities
+starting at ``HA_CHASSIS_GROUP_HIGHEST_PRIORITY`` are counted. Groups that
+still use the previous 1..5 range are ignored until the maintenance task
+rewrites them.
 
 
 Re-schedule ``Logical_Router_Port`` if a ``Chassis`` is removed

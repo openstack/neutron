@@ -194,6 +194,13 @@ class TestUtils(base.BaseTestCase):
             rc = utils.parse_ovn_lb_port_forwarding(tc_lbs)
             self.assertEqual(rc, tc.output, tc.description)
 
+    def test_get_chassis_priority(self):
+        highest = constants.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        self.assertEqual({}, utils.get_chassis_priority([]))
+        self.assertEqual(
+            {'ch1': highest, 'ch2': highest - 1, 'ch3': highest - 2},
+            utils.get_chassis_priority(['ch1', 'ch2', 'ch3']))
+
     def test_get_chassis_in_azs(self):
         ch0 = fakes.FakeOvsdbRow.create_one_ovsdb_row(attrs={
             'name': 'ch0',
