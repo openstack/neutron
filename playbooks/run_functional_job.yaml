@@ -1,7 +1,7 @@
 - hosts: all
   roles:
     - role: bindep
-      bindep_profile: test
+      bindep_profile: test functional
       bindep_dir: "{{ zuul_work_dir }}"
     - test-setup
     - ensure-tox

@@ -10,19 +10,20 @@ gettext [test]
 libffi-dev [platform:dpkg]
 libffi-devel [platform:rpm]
 
-# MySQL database since some jobs are set up in OpenStack infra that need this.
-libmariadb-dev-compat [platform:debian]
-libmysqlclient-dev [platform:ubuntu]
-mariadb [platform:rpm test]
-mariadb-devel [platform:rpm test]
-mariadb-server [platform:rpm platform:redhat platform:debian test]
-mysql-client [platform:dpkg !platform:debian test]
-mysql-server [platform:dpkg !platform:debian test]
+# MySQL database and the agents' daemons for the functional tests; the unit
+# tests use SQLite and mock the daemons.
+libmariadb-dev-compat [platform:debian functional]
+libmysqlclient-dev [platform:ubuntu functional]
+mariadb [platform:rpm functional]
+mariadb-devel [platform:rpm functional]
+mariadb-server [platform:rpm platform:redhat platform:debian functional]
+mysql-client [platform:dpkg !platform:debian functional]
+mysql-server [platform:dpkg !platform:debian functional]
 
-frr
-haproxy
-keepalived
-conntrackd [platform:dpkg test conntrackd]
-conntrack-tools [platform:rpm test conntrackd]
+frr [functional]
+haproxy [functional]
+keepalived [functional]
+conntrackd [platform:dpkg functional conntrackd]
+conntrack-tools [platform:rpm functional conntrackd]
 
 iproute-tc [platform:rpm]
