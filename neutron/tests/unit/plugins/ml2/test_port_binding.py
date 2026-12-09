@@ -20,6 +20,9 @@ from unittest import mock
 from neutron_lib.api.definitions import port as port_def
 from neutron_lib.api.definitions import portbindings
 from neutron_lib.api.definitions import portbindings_extended as pbe_ext
+from neutron_lib.callbacks import events
+from neutron_lib.callbacks import registry
+from neutron_lib.callbacks import resources
 from neutron_lib import constants as const
 from neutron_lib import context
 from neutron_lib.db import api as db_api
@@ -32,6 +35,7 @@ import webob.exc
 
 from neutron.conf.plugins.ml2 import config
 from neutron.conf.plugins.ml2.drivers import driver_type
+from neutron.objects import ports as ports_obj
 from neutron.plugins.ml2 import db as ml2_db
 from neutron.plugins.ml2 import driver_context
 from neutron.plugins.ml2 import models as ml2_models
@@ -762,6 +766,24 @@ class ExtendedPortBindingTestCase(test_plugin.NeutronDbPluginV2TestCase):
         self.assertEqual(webob.exc.HTTPNoContent.code, response.status_int)
         response = self._show_port_binding(port['id'], self.host)
         self.assertEqual(webob.exc.HTTPNotFound.code, response.status_int)
+
+    def test_delete_inactive_port_binding_bumps_revision(self):
+        port, new_binding = self._create_port_and_binding()
+        self.assertEqual(const.INACTIVE, new_binding[pbe_ext.STATUS])
+        ctx = context.get_admin_context()
+        revision = ports_obj.Port.get_object(
+            ctx, id=port['id']).revision_number
+        with mock.patch.object(registry, 'publish') as publish:
+            response = self._delete_port_binding(port['id'], self.host)
+        self.assertEqual(webob.exc.HTTPNoContent.code, response.status_int)
+        port_obj = ports_obj.Port.get_object(ctx, id=port['id'])
+        self.assertGreater(port_obj.revision_number, revision)
+        self.assertNotIn(self.host, [b.host for b in port_obj.bindings])
+        publish.assert_any_call(resources.PORT, events.AFTER_UPDATE,
+                                self.plugin, payload=mock.ANY)
+        payload = [c.kwargs['payload'] for c in publish.call_args_list
+                   if c.args[:2] == (resources.PORT, events.AFTER_UPDATE)][0]
+        self.assertEqual(port['id'], payload.resource_id)
 
     def test_delete_non_existing_port_binding(self):
         port, new_binding = self._create_port_and_binding()

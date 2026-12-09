@@ -1,0 +1,11 @@
+---
+fixes:
+  - |
+    Fixed the ML2/OVS agent on the destination host skipping the port after
+    a live migration, leaving it ``DOWN``. The ``INACTIVE`` source binding,
+    which still points to the destination host in its ``migrating_to``
+    profile key, is no longer seen as a migration to the source host.
+  - |
+    Fixed the port staying ``DOWN`` after a failed live migration. Deleting
+    a port binding now bumps the port revision and sends a port update, so
+    the agents refresh their cache.

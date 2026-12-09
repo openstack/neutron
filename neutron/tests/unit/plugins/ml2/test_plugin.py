@@ -53,6 +53,7 @@ from neutron.agent import rpc as agent_rpc
 from neutron.common import utils
 from neutron.db import agents_db
 from neutron.db import ipam_pluggable_backend
+from neutron.db import models_v2
 from neutron.db import provisioning_blocks
 from neutron.db import securitygroups_db as sg_db
 from neutron.db import segments_db
@@ -2412,18 +2413,33 @@ class TestMl2PluginOnly(Ml2PluginV2TestCase):
     @mock.patch.object(port_obj.PortBinding, 'delete_objects')
     def test_delete_port_binding_delete_binding_and_levels(
             self,
-            clear_bl_mock,
-            delete_port_binding_mock):
-        port_id = uuidutils.generate_uuid()
+            delete_port_binding_mock,
+            clear_bl_mock):
         host = 'fake-host'
         plugin = directory.get_plugin()
-        plugin.delete_port_binding(self.context, host, port_id)
+        with self.port() as port:
+            port_id = port['port']['id']
+            with mock.patch.object(registry, 'publish') as publish, \
+                    mock.patch.object(models_v2.Port,
+                                      'bump_revision') as bump:
+                plugin.delete_port_binding(self.context, host, port_id)
         clear_bl_mock.assert_called_once_with(self.context,
                                               port_id=port_id,
                                               host=host)
         delete_port_binding_mock.assert_called_once_with(self.context,
                                                          host=host,
                                                          port_id=port_id)
+        publish.assert_any_call(resources.PORT, events.AFTER_UPDATE, plugin,
+                                payload=mock.ANY)
+        bump.assert_called_once_with()
+        payload = publish.call_args.kwargs['payload']
+        self.assertEqual(port_id, payload.resource_id)
+
+    def test_delete_port_binding_port_not_found(self):
+        plugin = directory.get_plugin()
+        self.assertRaises(exc.PortNotFound, plugin.delete_port_binding,
+                          self.context, 'fake-host',
+                          uuidutils.generate_uuid())
 
     def test__validate_port_supports_multiple_bindings(self):
         plugin = directory.get_plugin()
