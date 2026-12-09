@@ -59,7 +59,9 @@ class L3_NAT_dbonly_mixin(l3_db.L3_NAT_dbonly_mixin):
                              payload=events.DBEventPayload(
                                  context, request_body=request_body,
                                  states=(old_router,), resource_id=router_id,
-                                 desired_state=router))
+                                 desired_state=router,
+                                 metadata={'new_network_id':
+                                           (info or {}).get('network_id')}))
 
         # Calls superclass, pass router db object for avoiding re-loading
         super()._update_router_gw_info(
