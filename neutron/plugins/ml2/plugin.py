@@ -94,6 +94,7 @@ from neutron_lib.db import utils as db_utils
 from neutron_lib import exceptions as exc
 from neutron_lib.exceptions import allowedaddresspairs as addr_exc
 from neutron_lib.exceptions import port_security as psec_exc
+from neutron_lib.objects import exceptions as obj_exc
 from neutron_lib.plugins import constants as plugin_constants
 from neutron_lib.plugins import directory
 from neutron_lib.plugins.ml2 import api
@@ -168,6 +169,7 @@ LOG = log.getLogger(__name__)
 
 MAX_BIND_TRIES = 10
 MAX_PROVISIONING_TRIES = MAX_BIND_TRIES
+MAX_BULK_MAC_TRIES = 3
 
 
 SERVICE_PLUGINS_REQUIRED_DRIVERS = {
@@ -1723,6 +1725,9 @@ class Ml2Plugin(db_base_plugin_v2.NeutronDbPluginV2,
                                                const.ATTR_NOT_SPECIFIED)
             if raw_mac_address is const.ATTR_NOT_SPECIFIED:
                 raw_mac_address = macs.pop()
+                while self._is_mac_in_use(context, network_id,
+                                          raw_mac_address):
+                    raw_mac_address = self._generate_macs()[0]
             elif self._is_mac_in_use(context, network_id, raw_mac_address):
                 raise exc.MacAddressInUse(net_id=network_id,
                                           mac=raw_mac_address)
@@ -1753,18 +1758,29 @@ class Ml2Plugin(db_base_plugin_v2.NeutronDbPluginV2,
         port_list = ports.get('ports')
         for port in port_list:
             self._before_create_port(context, port)
+        auto_macs = [port['port'] for port in port_list
+                     if port['port'].get('mac_address',
+                                         const.ATTR_NOT_SPECIFIED) is
+                     const.ATTR_NOT_SPECIFIED]
 
-        try:
-            port_list, net_cache = self.allocate_macs_and_ips_for_ports(
-                context, port_list)
-            return self._create_port_bulk(context, port_list, net_cache)
-        except Exception:
-            with excutils.save_and_reraise_exception():
-                # If any issue happened allocated IP addresses needs to be
-                # deallocated now
-                for port in port_list:
-                    self.ipam.deallocate_ips_from_port(
-                        context, port, port.get('ipams'))
+        for attempt in range(MAX_BULK_MAC_TRIES):
+            try:
+                port_list, net_cache = self.allocate_macs_and_ips_for_ports(
+                    context, port_list)
+                return self._create_port_bulk(context, port_list, net_cache)
+            except Exception as e:
+                with excutils.save_and_reraise_exception() as ctxt:
+                    # If any issue happened allocated IP addresses needs to be
+                    # deallocated now
+                    for port in port_list:
+                        self.ipam.deallocate_ips_from_port(
+                            context, port, port.pop('ipams', None))
+                    # A generated MAC raced with another port: pick new ones
+                    if (isinstance(e, exc.MacAddressInUse) and auto_macs and
+                            attempt < MAX_BULK_MAC_TRIES - 1):
+                        ctxt.reraise = False
+                        for pdata in auto_macs:
+                            pdata['mac_address'] = const.ATTR_NOT_SPECIFIED
 
     @db_api.retry_if_session_inactive()
     def _create_port_bulk(self, context, port_list, network_cache):
@@ -1802,7 +1818,15 @@ class Ml2Plugin(db_base_plugin_v2.NeutronDbPluginV2,
                     mac_address=netaddr.EUI(port['port']['mac_address'],
                                             dialect=eui48.mac_unix_expanded),
                     id=port['port']['id'], **bulk_port_data)
-                db_port_obj.create()
+                try:
+                    db_port_obj.create()
+                except obj_exc.NeutronDbObjectDuplicateEntry as e:
+                    # Retrying with the same MAC can only fail again
+                    if 'mac_address' in e.columns:
+                        raise exc.MacAddressInUse(
+                            net_id=network_id,
+                            mac=port['port']['mac_address']) from e
+                    raise
 
                 # Call IPAM to store allocated IP addresses
                 ipams = port.pop("ipams")
