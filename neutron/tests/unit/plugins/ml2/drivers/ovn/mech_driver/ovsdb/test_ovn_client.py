@@ -24,6 +24,7 @@ from neutron_lib.services.trunk import constants as trunk_const
 from oslo_config import cfg
 
 from neutron.common.ovn import constants
+from neutron.common.ovn import exceptions as ovn_exc
 from neutron.common.ovn import utils as ovn_utils
 from neutron.conf.plugins.ml2 import config as ml2_conf
 from neutron.conf.plugins.ml2.drivers.ovn import ovn_conf
@@ -1638,6 +1639,61 @@ class TestOVNClient(TestOVNClientBase):
         mock_bump.assert_called_once_with(
             ctx, port_object, constants.TYPE_PORTS)
         mock_del_rev.assert_not_called()
+
+    @mock.patch.object(db_rev, 'bump_revision')
+    def test_update_subnet_without_dhcp_options(self, mock_bump):
+        self.nb_idl.get_subnet_dhcp_options.return_value = {
+            'subnet': None, 'ports': []}
+        ctx = mock.MagicMock()
+        network = {'id': 'fake-net-id'}
+
+        with mock.patch.object(self.ovn_client, 'update_metadata_port'):
+            for subnet in (
+                    {'id': 'sub-no-dhcp', 'enable_dhcp': False,
+                     'ip_version': const.IP_VERSION_4},
+                    {'id': 'sub-slaac', 'enable_dhcp': True,
+                     'ip_version': const.IP_VERSION_6,
+                     'ipv6_address_mode': const.IPV6_SLAAC}):
+                mock_bump.reset_mock()
+                self.ovn_client.update_subnet(ctx, subnet, network)
+                mock_bump.assert_called_once_with(
+                    ctx, subnet, constants.TYPE_SUBNETS)
+
+    @mock.patch.object(db_rev, 'bump_revision')
+    def test_update_subnet_without_dhcp_options_with_txn(self, mock_bump):
+        self.nb_idl.get_subnet_dhcp_options.return_value = {
+            'subnet': None, 'ports': []}
+        ctx = mock.MagicMock()
+        subnet = {'id': 'sub-no-dhcp', 'enable_dhcp': False,
+                  'ip_version': const.IP_VERSION_4}
+        network = {'id': 'fake-net-id'}
+
+        self.ovn_client.update_subnet(
+            ctx, subnet, network, txn=mock.MagicMock())
+        mock_bump.assert_not_called()
+        self.nb_idl.transaction.assert_not_called()
+        self.nb_idl.check_revision_number.assert_not_called()
+
+    @mock.patch.object(db_rev, 'bump_revision')
+    def test_update_subnet_revision_conflict(self, mock_bump):
+        self.nb_idl.get_subnet_dhcp_options.return_value = {
+            'subnet': {'uuid': 'fake-uuid'}, 'ports': []}
+        self.nb_idl.transaction.return_value.__exit__.side_effect = (
+            ovn_exc.RevisionConflict(
+                resource_id='sub-1', resource_type=constants.TYPE_SUBNETS))
+        ctx = mock.MagicMock()
+        subnet = {'id': 'sub-1', 'enable_dhcp': True,
+                  'ip_version': const.IP_VERSION_4}
+        network = {'id': 'fake-net-id'}
+
+        with mock.patch.object(self.ovn_client, 'update_metadata_port'), \
+                mock.patch.object(
+                    self.ovn_client, '_modify_subnet_dhcp_options'):
+            self.ovn_client.update_subnet(ctx, subnet, network)
+
+        self.nb_idl.transaction.assert_called_once_with(
+            check_error=True, revision_mismatch_raise=True)
+        mock_bump.assert_not_called()
 
 
 class TestOVNClientGetPhysnet(TestOVNClientBase):

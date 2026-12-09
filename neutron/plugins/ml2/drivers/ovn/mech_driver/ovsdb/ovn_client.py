@@ -55,6 +55,7 @@ import tenacity
 from neutron._i18n import _
 from neutron.common.ovn import acl as ovn_acl
 from neutron.common.ovn import constants as ovn_const
+from neutron.common.ovn import exceptions as ovn_exc
 from neutron.common.ovn import utils
 from neutron.common import utils as common_utils
 from neutron.conf.agent import ovs_conf
@@ -3068,18 +3069,26 @@ class OVNClient:
         if subnet['enable_dhcp'] or ovn_subnet:
             self.update_metadata_port(context, network, subnet=subnet)
 
-        check_rev_cmd = self._nb_idl.check_revision_number(
-            subnet['id'], subnet, ovn_const.TYPE_SUBNETS)
         if not txn:
-            with self._nb_idl.transaction(check_error=True) as txn_n:
-                txn_n.add(check_rev_cmd)
-                self._modify_subnet_dhcp_options(context, subnet, ovn_subnet,
-                                                 network, txn_n)
+            try:
+                with self._nb_idl.transaction(
+                        check_error=True,
+                        revision_mismatch_raise=True) as txn_n:
+                    txn_n.add(self._nb_idl.check_revision_number(
+                        subnet['id'], subnet, ovn_const.TYPE_SUBNETS))
+                    self._modify_subnet_dhcp_options(
+                        context, subnet, ovn_subnet, network, txn_n)
+            except ovn_exc.RevisionConflict:
+                # Another concurrent modification won, it is safe to ignore it
+                # here because the transaction() wrapper already logs this.
+                pass
+            else:
+                # The transaction may be a no-op (e.g. no DHCP_Options row), so
+                # bump unconditionally; any failure would have raised above.
+                db_rev.bump_revision(context, subnet, ovn_const.TYPE_SUBNETS)
         else:
             self._modify_subnet_dhcp_options(context, subnet, ovn_subnet,
                                              network, txn)
-        if check_rev_cmd.result == ovn_const.TXN_COMMITTED:
-            db_rev.bump_revision(context, subnet, ovn_const.TYPE_SUBNETS)
 
     def delete_subnet(self, context, subnet_id):
         with self._nb_idl.transaction(check_error=True) as txn:

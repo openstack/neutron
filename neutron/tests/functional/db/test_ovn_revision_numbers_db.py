@@ -13,7 +13,10 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from neutron_lib import constants as const
+
 from neutron.common.ovn import constants as ovn_const
+from neutron.db import ovn_revision_numbers_db as db_rev
 from neutron.tests.functional import base
 
 
@@ -75,13 +78,15 @@ class TestRevisionNumbers(base.TestOVNFunctionalBase):
                     ovn_const.OVN_ROUTER_NAME_EXT_ID_KEY) == name):
                 return row
 
-    def _create_subnet(self, net_id, cidr, name='subnet1'):
+    def _create_subnet(self, net_id, cidr, name='subnet1', ip_version=4,
+                       enable_dhcp=True, **kwargs):
         data = {'subnet': {'name': name,
                            'project_id': self._project_id,
                            'network_id': net_id,
                            'cidr': cidr,
-                           'ip_version': 4,
-                           'enable_dhcp': True}}
+                           'ip_version': ip_version,
+                           'enable_dhcp': enable_dhcp,
+                           **kwargs}}
         req = self.new_create_request('subnets', data, self.fmt)
         res = req.get_response(self.api)
         return self.deserialize(self.fmt, res)['subnet']
@@ -181,6 +186,26 @@ class TestRevisionNumbers(base.TestOVNFunctionalBase):
             ovn_const.OVN_REV_NUM_EXT_ID_KEY]
         # Assert it matches with the newest returned by neutron API
         self.assertEqual(str(updated_subnet['revision_number']), ovn_revision)
+
+    def test_update_subnet_without_dhcp_options(self):
+        neutron_net = self._create_network('net1')
+        for cidr, ip_version, kwargs in (
+                ('10.0.0.0/24', const.IP_VERSION_4, {'enable_dhcp': False}),
+                ('2001:db8::/64', const.IP_VERSION_6,
+                 {'enable_dhcp': True,
+                  'ipv6_address_mode': const.IPV6_SLAAC,
+                  'ipv6_ra_mode': const.IPV6_SLAAC})):
+            neutron_subnet = self._create_subnet(
+                neutron_net['id'], cidr, ip_version=ip_version, **kwargs)
+            updated_subnet = self._update_subnet_name(
+                neutron_subnet['id'], 'newsubnet')
+            self.assertIsNone(self._find_subnet_row_by_id(
+                neutron_subnet['id']))
+            rev_row = db_rev.get_revision_row(
+                self.context, neutron_subnet['id'],
+                resource_type=ovn_const.TYPE_SUBNETS)
+            self.assertEqual(updated_subnet['revision_number'],
+                             rev_row.revision_number)
 
     # TODO(lucasagomes): Add a test for floating IPs here when we get
     # the router stuff done.
