@@ -13,6 +13,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from collections.abc import Iterable
 import errno
 from os import path
 import queue as pqueue
@@ -793,8 +794,12 @@ def device_exists(device_name, namespace=None):
     return IPDevice(device_name, namespace=namespace).exists()
 
 
-def device_exists_with_ips_and_mac(device_name, ip_cidrs,
-                                   mac, namespace=None) -> bool:
+def device_exists_with_ips_and_mac(
+    device_name: str,
+    ip_cidrs: Iterable[str],
+    mac: str | None,
+    namespace: str | None = None,
+) -> bool:
     """Return True if the device with the given IP addresses and MAC address
     exists in the namespace.
     """

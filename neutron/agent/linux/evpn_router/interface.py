@@ -21,11 +21,11 @@ class EVPNRouterVrfHandler(abc.ABC):
     """EVPN Router VRF handler."""
 
     @abc.abstractmethod
-    def ensure_vrf_exists(self, vrf_name) -> None:
+    def ensure_vrf_exists(self, vrf_name: str) -> None:
         pass
 
     @abc.abstractmethod
-    def ensure_vrf_deleted(self, vrf_name) -> None:
+    def ensure_vrf_deleted(self, vrf_name: str) -> None:
         pass
 
 

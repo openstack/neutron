@@ -242,7 +242,7 @@ def is_first_api_worker() -> bool:
     return _elect_first_wsgi_worker()
 
 
-def _skip_container_pid_check(conf=None) -> bool:
+def _skip_container_pid_check(conf: cfg.ConfigOpts | None = None) -> bool:
     """Return whether the container PID 1 check should be skipped.
 
     Reads the ``[DEFAULT] api_skip_container_pid_check`` configuration

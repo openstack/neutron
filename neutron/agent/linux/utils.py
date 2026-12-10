@@ -420,7 +420,7 @@ def delete_if_exists(path, run_as_root=False):
         fileutils.delete_if_exists(path)
 
 
-def read_if_exists(path: str, run_as_root=False) -> str:
+def read_if_exists(path: str, run_as_root: bool = False) -> str:
     """Return the content of a text file as a string
 
     The output includes the empty lines too. If the file does not exist,

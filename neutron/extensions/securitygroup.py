@@ -14,6 +14,7 @@
 #    under the License.
 
 import abc
+from typing import cast
 
 import netaddr
 from neutron_lib.api import converters
@@ -148,7 +149,7 @@ class SecurityGroupRuleInvalidEtherType(exceptions.InvalidInput):
                 "supported. Allowed values are %(values)s.")
 
 
-def convert_protocol(value) -> str | None:
+def convert_protocol(value: str | int | None) -> str | None:
     if value in _constants.SG_RULE_PROTO_ANY:
         return None
     try:
@@ -158,8 +159,8 @@ def convert_protocol(value) -> str | None:
         raise SecurityGroupRuleInvalidProtocol(
             protocol=value, values=sg_supported_protocols)
     except (ValueError, TypeError):
-        if value.lower() in sg_supported_protocols:
-            return value.lower()
+        if cast(str, value).lower() in sg_supported_protocols:
+            return cast(str, value).lower()
         raise SecurityGroupRuleInvalidProtocol(
             protocol=value, values=sg_supported_protocols)
     except AttributeError:

@@ -12,6 +12,9 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from collections.abc import Mapping
+from typing import cast
+
 from neutron_lib.api.definitions import network_segment_range as range_def
 from neutron_lib.api import validators
 from neutron_lib import constants as const
@@ -41,7 +44,7 @@ def is_network_segment_range_enabled():
                for p in ['network_segment_range', network_segment_range_class])
 
 
-def _get_physical_network(network_segment_range) -> str:
+def _get_physical_network(network_segment_range: Mapping[str, object]) -> str:
     # Non-VLAN ranges are stored with physical_network='' (not NULL),
     # so normalize to '' to match the stored rows. Otherwise the
     # lookup filters on NULL and misses existing tunnel ranges.
@@ -55,7 +58,7 @@ def _get_physical_network(network_segment_range) -> str:
                     "specified while creating new range") % const.TYPE_VLAN
         raise lib_exc.BadRequest(resource=range_def.RESOURCE_NAME,
                                  msg=message)
-    return physical_network
+    return cast(str, physical_network)
 
 
 class NetworkSegmentRangePlugin(ext_range.NetworkSegmentRangePluginBase):

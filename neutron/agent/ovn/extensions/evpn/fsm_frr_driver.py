@@ -32,11 +32,11 @@ class FsmFrrVrfHandler(evpn_interface.EVPNRouterVrfHandler):
     itself — this handler satisfies the interface with no-ops.
     """
 
-    def ensure_vrf_exists(self, vrf_name) -> None:
+    def ensure_vrf_exists(self, vrf_name: str) -> None:
         LOG.debug("%s.%s: skipping for %s",
                   type(self).__name__, "ensure_vrf_exists", vrf_name)
 
-    def ensure_vrf_deleted(self, vrf_name) -> None:
+    def ensure_vrf_deleted(self, vrf_name: str) -> None:
         LOG.debug("%s.%s: skipping for %s",
                   type(self).__name__, "ensure_vrf_deleted", vrf_name)
 
@@ -53,7 +53,9 @@ class FsmFrrVtyshDriver(frr_driver.FrrVtyshDriver):
         self._bgp_password = cfg.CONF.ovn_evpn.bgp_password
         super().__init__(peer_interface, FsmFrrVrfHandler())
 
-    def _router_config(self, vrf_name, vni) -> evpn_interface.EVPNRouterConfig:
+    def _router_config(
+        self, vrf_name: str, vni: int
+    ) -> evpn_interface.EVPNRouterConfig:
         return evpn_interface.EVPNRouterConfig(
             asn=self._asn,
             bgp_router_id=self._bgp_router_id,
@@ -62,8 +64,8 @@ class FsmFrrVtyshDriver(frr_driver.FrrVtyshDriver):
             bgp_password=self._bgp_password,
         )
 
-    def create_router(self, vrf_name, vni) -> None:
+    def create_router(self, vrf_name: str, vni: int) -> None:
         return self.create_evpn_router(self._router_config(vrf_name, vni))
 
-    def delete_router(self, vrf_name, vni) -> None:
+    def delete_router(self, vrf_name: str, vni: int) -> None:
         return self.delete_evpn_router(self._router_config(vrf_name, vni))
