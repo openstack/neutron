@@ -161,6 +161,14 @@ def _network_result_filter_hook(query, filters):
     return query
 
 
+def _port_lazy_fields():
+    # These backrefs only exist on Port once its mappers are configured,
+    # which a new API worker may not have done yet.
+    models_v2.Port.registry.configure(cascade=True)
+    return [models_v2.Port.port_forwardings,
+            models_v2.Port.distributed_port_binding]
+
+
 @registry.has_registry_receivers
 class NeutronDbPluginV2(db_base_plugin_common.DbBasePluginCommon,
                         neutron_plugin_base_v2.NeutronPluginBaseV2,
@@ -1695,8 +1703,7 @@ class NeutronDbPluginV2(db_base_plugin_common.DbBasePluginCommon,
     @db_api.retry_if_session_inactive()
     @db_api.CONTEXT_READER
     def get_port(self, context, id, fields=None):
-        lazy_fields = [models_v2.Port.port_forwardings,
-                       models_v2.Port.distributed_port_binding]
+        lazy_fields = _port_lazy_fields()
         port = self._get_port(context, id, lazy_fields=lazy_fields)
         return self._make_port_dict(port, fields)
 
@@ -1741,8 +1748,7 @@ class NeutronDbPluginV2(db_base_plugin_common.DbBasePluginCommon,
                   page_reverse=False):
         marker_obj = ndb_utils.get_marker_obj(self, context, 'port',
                                               limit, marker)
-        lazy_fields = [models_v2.Port.port_forwardings,
-                       models_v2.Port.distributed_port_binding]
+        lazy_fields = _port_lazy_fields()
         query = self._get_ports_query(context, filters=filters,
                                       sorts=sorts, limit=limit,
                                       marker_obj=marker_obj,
