@@ -18,7 +18,7 @@ from oslo_config import cfg
 
 from neutron._i18n import _
 
-DEFAULT_INTERFACE_MAPPINGS = []
+DEFAULT_INTERFACE_MAPPINGS: list[str] = []
 
 macvtap_opts = [
     cfg.ListOpt('physical_interface_mappings',

@@ -13,6 +13,8 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from collections.abc import Callable
+
 from neutron_lib.callbacks import resources as r_const
 from neutron_lib import rpc as n_rpc
 from neutron_lib.services.logapi import constants as log_const
@@ -28,7 +30,9 @@ from neutron.services.logapi.common import db_api
 LOG = logging.getLogger(__name__)
 
 # RPC methods mapping
-RPC_RESOURCES_METHOD_MAP = {}
+RPC_RESOURCES_METHOD_MAP: dict[
+    str, list[dict[str, Callable[..., object]]]
+] = {}
 
 
 # This function must be called when a log_driver is registered.

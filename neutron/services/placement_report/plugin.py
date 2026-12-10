@@ -36,7 +36,7 @@ PLUGIN_TYPE = "placement_report"
 @registry.has_registry_receivers
 class PlacementReportPlugin(service_base.ServicePluginBase):
 
-    supported_extension_aliases = []
+    supported_extension_aliases: list[str] = []
 
     @classmethod
     def get_plugin_type(cls):

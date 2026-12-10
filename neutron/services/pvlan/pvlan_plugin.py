@@ -55,7 +55,7 @@ class PVLANPlugin(pvlan_db.PVLANDbMixin, service_base.ServicePluginBase):
     def get_plugin_description(self):
         return "PVLAN Service Plugin"
 
-    required_service_plugins = []
+    required_service_plugins: list[str] = []
     _rpc_notifications_required = False
 
     supported_extension_aliases = [apidef.ALIAS]

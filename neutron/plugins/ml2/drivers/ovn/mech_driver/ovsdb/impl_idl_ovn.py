@@ -202,7 +202,7 @@ ovs_poller.SelectPoll = system_poll
 # This version of Backend doesn't use a class variable for ovsdb_connection
 # and therefor allows networking-ovn to manage connection scope on its own
 class Backend(ovs_idl.Backend):
-    lookup_table = {}
+    lookup_table: dict[str, idlutils.RowLookup] = {}
     ovsdb_connection = None
 
     def __init__(self, connection):

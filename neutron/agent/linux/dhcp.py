@@ -236,7 +236,8 @@ class DhcpBase(metaclass=abc.ABCMeta):
 class DhcpLocalProcess(DhcpBase, metaclass=abc.ABCMeta):
     # Track running interfaces, indexed by network ID, for example,
     # {net-id-1: set(intf_1, intf_2), net-id-2: set(intf_3, intf_4), ...}
-    _interfaces = collections.defaultdict(set)
+    _interfaces: collections.defaultdict[str, set[str]] = (
+        collections.defaultdict(set))
     _SERVICE_NAME = ''
 
     def __init__(self, conf, network, process_monitor, version=None,

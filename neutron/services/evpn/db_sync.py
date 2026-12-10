@@ -135,7 +135,7 @@ class EvpnOvnSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
 
     _required_mechanism_drivers = ['ovn-sync']
     _required_service_plugins = ['evpn']
-    _required_ml2_ext_drivers = []
+    _required_ml2_ext_drivers: list[str] = []
     _sync_order = 1
 
     def do_sync(self):

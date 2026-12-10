@@ -12,6 +12,7 @@
 
 import abc
 import collections
+from collections.abc import Callable
 
 from neutron_lib.callbacks import exceptions
 from oslo_log import log as logging
@@ -83,7 +84,7 @@ class ResourceCallbacksManager(metaclass=abc.ABCMeta):
 
 class ProducerResourceCallbacksManager(ResourceCallbacksManager):
 
-    _callbacks = {}
+    _callbacks: dict[str, Callable[..., object]] = {}
 
     def _add_callback(self, callback, resource_type):
         if resource_type in self._callbacks:
@@ -109,7 +110,9 @@ class ProducerResourceCallbacksManager(ResourceCallbacksManager):
 
 class ConsumerResourceCallbacksManager(ResourceCallbacksManager):
 
-    _callbacks = collections.defaultdict(set)
+    _callbacks: collections.defaultdict[
+        str, set[Callable[..., None]]
+    ] = collections.defaultdict(set)
 
     def _add_callback(self, callback, resource_type):
         self._callbacks[resource_type].add(callback)

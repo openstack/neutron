@@ -103,8 +103,8 @@ class ExclusiveResourceProcessor:
     as possible.  The timestamp should not be recorded, however, until the
     resource has been processed using the fetch data.
     """
-    _primaries = {}
-    _resource_timestamps = {}
+    _primaries: dict[str, "ExclusiveResourceProcessor"] = {}
+    _resource_timestamps: dict[str, datetime.datetime] = {}
 
     def __init__(self, id):
         self._id = id

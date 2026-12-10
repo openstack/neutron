@@ -22,8 +22,8 @@ from neutron.conf.agent import common
 from neutron.conf.agent.metadata import config as meta_conf
 
 
-DEFAULT_BRIDGE_MAPPINGS = []
-DEFAULT_TUNNEL_TYPES = []
+DEFAULT_BRIDGE_MAPPINGS: list[str] = []
+DEFAULT_TUNNEL_TYPES: list[str] = []
 
 ovs_opts = [
     cfg.StrOpt('integration_bridge', default='br-int',

@@ -18,8 +18,8 @@ from oslo_config import cfg
 
 from neutron._i18n import _
 
-DEFAULT_DEVICE_MAPPINGS = []
-DEFAULT_EXCLUDE_DEVICES = []
+DEFAULT_DEVICE_MAPPINGS: list[str] = []
+DEFAULT_EXCLUDE_DEVICES: list[str] = []
 
 sriov_nic_opts = [
     cfg.ListOpt('physical_device_mappings',

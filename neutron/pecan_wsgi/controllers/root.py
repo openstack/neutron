@@ -35,7 +35,7 @@ from neutron.pecan_wsgi.controllers import utils
 CONF = cfg.CONF
 
 LOG = log.getLogger(__name__)
-_VERSION_INFO = {}
+_VERSION_INFO: dict[str, dict[str, str]] = {}
 _CORE_RESOURCES = {net_def.RESOURCE_NAME: net_def.COLLECTION_NAME,
                    subnet_def.RESOURCE_NAME: subnet_def.COLLECTION_NAME,
                    subnetpool_def.RESOURCE_NAME:

@@ -204,7 +204,7 @@ class HaproxyConfiguratorBase(metaclass=abc.ABCMeta):
 
 
 class MetadataDriverBase(metaclass=abc.ABCMeta):
-    monitors = {}
+    monitors: dict[str, external_process.ProcessManager] = {}
 
     @staticmethod
     @abc.abstractmethod

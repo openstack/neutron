@@ -39,4 +39,4 @@
 # a plugin-specific testing mechanism should import this dictionary
 # and override the values in it if needed (e.g., run_tests.py in
 # neutron/plugins/openvswitch/ )
-test_config = {}
+test_config: dict[str, str | list[str]] = {}

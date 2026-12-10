@@ -128,17 +128,17 @@ RESOURCE_ATTRIBUTE_MAP = {
 
 SUB_RESOURCE_ATTRIBUTE_MAP = None
 
-ACTION_MAP = {
+ACTION_MAP: dict[str, str] = {
 }
 
-ACTION_STATUS = {
+ACTION_STATUS: dict[str, int] = {
 }
 
 REQUIRED_EXTENSIONS = [
     'security-group', stdattr_ext.Standardattrdescription.get_alias()
 ]
 
-OPTIONAL_EXTENSIONS = [
+OPTIONAL_EXTENSIONS: list[str] = [
 ]
 
 

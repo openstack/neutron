@@ -50,7 +50,7 @@ UINT64_BITMASK = (1 << 64) - 1
 
 # Special return value for an invalid OVS ofport
 INVALID_OFPORT = -1
-UNASSIGNED_OFPORT = []
+UNASSIGNED_OFPORT: list[int] = []
 
 # OVS bridge fail modes
 FAILMODE_SECURE = 'secure'
@@ -63,7 +63,7 @@ ovs_conf.register_ovs_agent_opts()
 
 LOG = logging.getLogger(__name__)
 
-OVS_DEFAULT_CAPS = {
+OVS_DEFAULT_CAPS: dict[str, list[str]] = {
     'datapath_types': [],
     'iface_types': [],
 }
