@@ -167,6 +167,137 @@ of the cluster so the ``availability_zone_hints`` will always match the
 
 .. end
 
+Updating Router Availability Zones
+**********************************
+
+When the ``router-availability-zone-hints-writable`` API extension is
+available, the availability zone hints of a router can be changed after
+the router has been created. This is useful, for example, to move the
+gateway of a router to a different availability zone before doing
+maintenance on the gateway nodes of its current zone, or to follow
+instances that have been migrated to another zone.
+
+To check if the extension is available:
+
+.. code-block:: bash
+
+   $ openstack extension show router-availability-zone-hints-writable
+
+.. end
+
+.. note::
+
+   This extension is only supported by the ML2/OVN L3 service plugin.
+   With the ML2/OVS L3 agent, the ``availability_zone_hints`` attribute
+   of a router can still only be set when the router is created.
+
+.. end
+
+The ``openstack router set --availability-zone-hint`` option **adds**
+availability zones to the current hints of the router. To replace the
+current hints, combine it with ``--no-availability-zone-hint``. For
+example, to move a router from ``az-0`` to ``az-1``:
+
+.. code-block:: bash
+
+   $ openstack router set --no-availability-zone-hint \
+       --availability-zone-hint az-1 router-0
+
+   $ openstack router show router-0 -c availability_zone_hints
+   +-------------------------+-------+
+   | Field                   | Value |
+   +-------------------------+-------+
+   | availability_zone_hints | az-1  |
+   +-------------------------+-------+
+
+.. end
+
+To add ``az-2`` to the existing hints of the router:
+
+.. code-block:: bash
+
+   $ openstack router set --availability-zone-hint az-2 router-0
+
+.. end
+
+To remove all the availability zone hints of the router, use either of
+the following commands:
+
+.. code-block:: bash
+
+   $ openstack router set --no-availability-zone-hint router-0
+   $ openstack router unset --all-availability-zone-hint router-0
+
+.. end
+
+What happens when the hints are updated
++++++++++++++++++++++++++++++++++++++++
+
+If the router has an external gateway, the OVN driver reschedules the
+gateway ports of the router according to the new hints:
+
+* Chassis that are in the router ``HA_Chassis_Group`` and still match
+  the new hints are kept, with the same priority. In particular, if the
+  current active (highest priority) chassis is still valid, it remains
+  active and the north-south traffic of the router is not interrupted.
+
+* Chassis that do not match the new hints are removed from the group and
+  new matching gateway chassis are added, up to the maximum number of
+  gateway chassis per router.
+
+* If the current active chassis does not match the new hints, the
+  gateway fails over to a chassis in the new availability zones. Expect
+  a short interruption of the north-south traffic of the router
+  (SNAT and floating IPs) while this happens.
+
+If the router has no external gateway, the new hints are stored and used
+when a gateway is set later. Updating the hints with the same set of
+availability zones, in any order, does not change anything.
+
+Removing all the hints behaves as if the router had been created without
+hints:
+
+* If ``default_availability_zones`` is set in the ``[DEFAULT]`` section
+  of */etc/neutron/neutron.conf*, those availability zones are used.
+
+* Otherwise, gateway ports on **physical** (flat or VLAN) external
+  networks can be scheduled on any gateway chassis with the required
+  physical network, regardless of its availability zones. Gateway ports
+  on **tunnelled** (e.g. Geneve) external networks can only be scheduled
+  on gateway chassis that do **not** belong to any availability zone.
+
+.. warning::
+
+   Update the availability zone hints in their own request. Do not
+   combine them with changes to ``external_gateway_info`` or ``routes``
+   in the same request: if the availability zone validation fails, the
+   other changes of the request might have been already applied. See
+   `bug 2178435 <https://bugs.launchpad.net/neutron/+bug/2178435>`_.
+
+.. end
+
+Verifying the new scheduling
+++++++++++++++++++++++++++++
+
+After the update, the ``neutron:availability_zone_hints`` key in the
+``external_ids`` column of the router ``Logical_Router`` entry and of
+its ``HA_Chassis_Group`` reflect the new hints. The router
+``HA_Chassis_Group`` is named *neutron-<Neutron Router UUID>*:
+
+.. code-block:: bash
+
+   $ ovn-nbctl list HA_Chassis_Group neutron-8fd6d01a-57ad-4e91-a788-ebe48742d000
+   _uuid               : 0d6e5f5c-7c3c-4d8f-9a4e-2b1d5c9e6a10
+   external_ids        : {"neutron:availability_zone_hints"=az-1, "neutron:router_id"="8fd6d01a-57ad-4e91-a788-ebe48742d000"}
+   ha_chassis          : [5b0f6a2e-..., 9c3d1e7a-...]
+   name                : neutron-8fd6d01a-57ad-4e91-a788-ebe48742d000
+
+.. end
+
+Each ``HA_Chassis`` in the group should point (``chassis_name`` column)
+to a gateway chassis that belongs to one of the new availability zones,
+as described in the OVN Database information section below.
+
 OVN Database information
 ************************
 
@@ -205,15 +336,18 @@ As mentioned in the `Router availability zones`_ section, the
 scheduling of the gateway router ports will take into consideration
 the availability zones that the router belongs to. We can confirm
 this behavior by looking at the ``HA_Chassis_Group`` associated with
-the gateway ``Logical_Router_Port`` in the OVN Northbound database:
+the gateway ``Logical_Router_Port`` in the OVN Northbound database.
+The gateway ports of a router share the router ``HA_Chassis_Group``,
+named *neutron-<Neutron Router UUID>*; its ``external_ids`` column
+stores the router availability zone hints:
 
 .. code-block:: bash
 
-   $ ovn-nbctl list HA_Chassis_Group neutron-ha-lrp-5a40eeca-5233-4029-a470-9018aa8b3de9
+   $ ovn-nbctl list HA_Chassis_Group neutron-8fd6d01a-57ad-4e91-a788-ebe48742d000
    _uuid               : f6a49abb-dc97-4e2a-955a-6f8e8be4865e
-   external_ids        : {}
+   external_ids        : {"neutron:availability_zone_hints"="az-0,az-1", "neutron:router_id"="8fd6d01a-57ad-4e91-a788-ebe48742d000"}
    ha_chassis          : [ac61b70f-ff51-43d9-830b-f9bc6d74090a, c1b7763b-1784-4e5a-a948-853662faeddc]
-   name                : neutron-ha-lrp-5a40eeca-5233-4029-a470-9018aa8b3de9
+   name                : neutron-8fd6d01a-57ad-4e91-a788-ebe48742d000
 
    $ ovn-nbctl list HA_Chassis ac61b70f-ff51-43d9-830b-f9bc6d74090a
    _uuid               : ac61b70f-ff51-43d9-830b-f9bc6d74090a
