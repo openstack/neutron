@@ -566,6 +566,33 @@ class IptablesManagerModifyRulesTestCase(IptablesManagerBaseTestCase):
         self.assertEqual([], self.table.remove_rules)
         self.assertEqual(set(), self.table.remove_chains)
 
+    def test_remove_unwrapped_chain(self):
+        # Chain declarations as printed by iptables-save carry a policy and
+        # counters, e.g. ':mychain - [12:34]'.
+        lines = ['*filter',
+                 ':INPUT ACCEPT [0:0]',
+                 ':mychain - [12:34]',
+                 ':mychain2 - [0:0]',
+                 '-A mychain -j ACCEPT',
+                 'COMMIT']
+        self.table.add_chain('mychain', wrap=False)
+        self.table.add_rule('mychain', '-j ACCEPT', wrap=False)
+        self.table.remove_chain('mychain', wrap=False)
+
+        new_lines = self.iptables._modify_rules(lines, self.table, 'filter')
+
+        self.assertNotIn(':mychain - [12:34]', new_lines)
+        self.assertNotIn('-A mychain -j ACCEPT', new_lines)
+        # a chain whose name merely starts with the removed one is kept
+        self.assertIn(':mychain2 - [0:0]', new_lines)
+
+        statements = iptables_manager._generate_path_between_rules(
+            lines, new_lines)
+        self.assertIn('-X mychain', statements)
+        self.assertNotIn('-X mychain2', statements)
+        self.assertLess(statements.index('-D mychain 1'),
+                        statements.index('-X mychain'))
+
     def test_remove_rules_are_not_searched_as_list(self):
         # Looking up every line of the iptables dump in a list is O(n * m).
         class NoListLookup(list):
