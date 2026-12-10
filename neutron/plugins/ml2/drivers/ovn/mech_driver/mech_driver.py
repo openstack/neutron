@@ -465,8 +465,19 @@ class OVNMechanismDriver(api.MechanismDriver):
                 self._ovn_client.delete_security_group_rule(context, rule)
                 self._ovn_client.create_security_group_rule(context, rule)
 
-        ovn_revision_numbers_db.bump_revision(
-            context, security_group, ovn_const.TYPE_SECURITY_GROUPS)
+        # Don't bump the revision number if the Port Group is missing in
+        # OVN, so the maintenance task can detect and fix the inconsistency.
+        # The local IDL may be briefly stale (e.g. the SG was just created by
+        # another worker); in that case the maintenance task only bumps the
+        # revision number, as done in ``OVNClient.delete_port`` (LP#1960006).
+        if self.nb_ovn.get_port_group(security_group['id']):
+            ovn_revision_numbers_db.bump_revision(
+                context, security_group, ovn_const.TYPE_SECURITY_GROUPS)
+        else:
+            LOG.warning('Port Group for security group %s not found in the '
+                        'local OVN NB IDL; not bumping its revision number '
+                        'so the maintenance task can fix it',
+                        security_group['id'])
 
     def _create_sg_rule_precommit(self, resource, event, trigger,
                                   payload):
