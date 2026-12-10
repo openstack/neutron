@@ -15,6 +15,7 @@
 
 import os
 import tempfile
+from typing import cast
 
 from oslo_config import cfg
 from oslo_log import log as logging
@@ -22,7 +23,6 @@ from oslo_utils import timeutils
 
 from neutron._i18n import _
 from neutron.common import utils
-
 
 LOG = logging.getLogger(__name__)
 
@@ -189,7 +189,7 @@ def get_api_worker_count() -> int | None:
     try:
         # pylint: disable=import-outside-toplevel
         import mod_wsgi  # type: ignore[import-not-found]
-        return mod_wsgi.maximum_processes
+        return cast(int | None, mod_wsgi.maximum_processes)
     except (ImportError, ModuleNotFoundError):
         pass
 
@@ -261,7 +261,7 @@ def _skip_container_pid_check(conf: cfg.ConfigOpts | None = None) -> bool:
     if conf is None:
         conf = cfg.CONF
     try:
-        return conf.api_skip_container_pid_check
+        return cast(bool, conf.api_skip_container_pid_check)
     except cfg.NoSuchOptError:
         return False
 
