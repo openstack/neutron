@@ -44,7 +44,7 @@ class LocalIP(base.NeutronDbObject):
 
     fields_no_update = ['project_id', 'local_ip_address',
                         'network_id', 'local_port_id']
-    synthetic_fields = []
+    synthetic_fields: list[str] = []
 
     @classmethod
     def modify_fields_to_db(cls, fields):

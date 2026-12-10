@@ -59,7 +59,7 @@ class RouterNDPProxyState(model_base.BASEV2):
                           sa.ForeignKey('routers.id',
                                         ondelete="CASCADE"),
                           nullable=False, primary_key=True)
-    enable_ndp_proxy = sa.Column(sa.Boolean(), nullable=False)
+    enable_ndp_proxy: sa.Column[bool] = sa.Column(sa.Boolean(), nullable=False)
     router = orm.relationship(
         l3.Router, load_on_pending=True,
         backref=orm.backref("ndp_proxy_state",

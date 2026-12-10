@@ -55,7 +55,7 @@ class QosPolicyPortBinding(base.NeutronDbObject, _QosPolicyBindingMixin):
 
     primary_keys = ['port_id']
     fields_no_update = ['policy_id', 'port_id']
-    _bound_model_id = db_model.port_id
+    _bound_model_id: sa.Column[str] = db_model.port_id
 
     @classmethod
     @db_api.CONTEXT_READER
@@ -87,7 +87,7 @@ class QosPolicyNetworkBinding(base.NeutronDbObject, _QosPolicyBindingMixin):
 
     primary_keys = ['network_id']
     fields_no_update = ['policy_id', 'network_id']
-    _bound_model_id = db_model.network_id
+    _bound_model_id: sa.Column[str] = db_model.network_id
 
 
 @base.NeutronObjectRegistry.register
@@ -104,7 +104,7 @@ class QosPolicyFloatingIPBinding(base.NeutronDbObject, _QosPolicyBindingMixin):
 
     primary_keys = ['policy_id', 'fip_id']
     fields_no_update = ['policy_id', 'fip_id']
-    _bound_model_id = db_model.fip_id
+    _bound_model_id: sa.Column[str] = db_model.fip_id
 
     @classmethod
     @db_api.CONTEXT_READER
@@ -142,7 +142,7 @@ class QosPolicyRouterGatewayIPBinding(base.NeutronDbObject,
 
     primary_keys = ['policy_id', 'router_id']
     fields_no_update = ['policy_id', 'router_id']
-    _bound_model_id = db_model.router_id
+    _bound_model_id: sa.Column[str] = db_model.router_id
 
     @classmethod
     @db_api.CONTEXT_READER

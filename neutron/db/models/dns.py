@@ -103,7 +103,7 @@ class SubnetDNSPublishFixedIP(model_base.BASEV2):
     subnet_id = sa.Column(sa.String(constants.UUID_FIELD_SIZE),
                           sa.ForeignKey('subnets.id', ondelete="CASCADE"),
                           primary_key=True)
-    dns_publish_fixed_ip = sa.Column(sa.Boolean(),
+    dns_publish_fixed_ip: sa.Column[bool] = sa.Column(sa.Boolean(),
                                      nullable=False,
                                      server_default=sql.false())
 

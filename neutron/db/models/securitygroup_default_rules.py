@@ -24,7 +24,7 @@ class SecurityGroupDefaultRule(standard_attr.HasStandardAttributes,
                                model_base.HasId):
     """Represents a template of the default neutron security group rules."""
 
-    direction = sa.Column(sa.Enum(constants.INGRESS_DIRECTION,
+    direction: sa.Column[str] = sa.Column(sa.Enum(constants.INGRESS_DIRECTION,
                                   constants.EGRESS_DIRECTION,
                                   name='defaultsecuritygrouprules_direction'),
                           nullable=False)
@@ -35,11 +35,11 @@ class SecurityGroupDefaultRule(standard_attr.HasStandardAttributes,
     port_range_max = sa.Column(sa.Integer)
     remote_ip_prefix = sa.Column(sa.String(255))
     remote_address_group_id = sa.Column(sa.String(db_const.UUID_FIELD_SIZE))
-    used_in_default_sg = sa.Column(sa.Boolean(),
+    used_in_default_sg: sa.Column[bool] = sa.Column(sa.Boolean(),
                                    server_default=sa.sql.false(),
                                    nullable=False,
                                    default=False)
-    used_in_non_default_sg = sa.Column(sa.Boolean(),
+    used_in_non_default_sg: sa.Column[bool] = sa.Column(sa.Boolean(),
                                        server_default=sa.sql.true(),
                                        nullable=False,
                                        default=True)

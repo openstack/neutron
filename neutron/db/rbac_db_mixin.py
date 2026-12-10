@@ -30,7 +30,7 @@ from neutron.objects import rbac as rbac_obj
 class RbacPluginMixin:
     """Plugin mixin that implements the RBAC DB operations."""
 
-    object_type_cache = {}
+    object_type_cache: dict[str, str] = {}
     supported_extension_aliases = ['rbac-policies']
 
     @db_api.retry_if_session_inactive()

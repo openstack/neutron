@@ -138,7 +138,7 @@ class Port(standard_attr.HasStandardAttributes, model_base.BASEV2,
                                            IPAllocation.subnet_id))
 
     mac_address = sa.Column(sa.String(32), nullable=False)
-    admin_state_up = sa.Column(sa.Boolean(), nullable=False)
+    admin_state_up: sa.Column[bool] = sa.Column(sa.Boolean(), nullable=False)
     status = sa.Column(sa.String(16), nullable=False)
     device_id = sa.Column(sa.String(db_const.DEVICE_ID_FIELD_SIZE),
                           nullable=False)
@@ -228,7 +228,7 @@ class Subnet(standard_attr.HasStandardAttributes, model_base.BASEV2,
                                         backref='subnet',
                                         lazy="selectin",
                                         cascade='delete')
-    enable_dhcp = sa.Column(sa.Boolean())
+    enable_dhcp: sa.Column[bool] = sa.Column(sa.Boolean())
     dns_nameservers = orm.relationship(DNSNameServer,
                                        backref='subnet',
                                        cascade='all, delete, delete-orphan',
@@ -238,12 +238,12 @@ class Subnet(standard_attr.HasStandardAttributes, model_base.BASEV2,
                               backref='subnet',
                               cascade='all, delete, delete-orphan',
                               lazy='selectin')
-    ipv6_ra_mode = sa.Column(sa.Enum(constants.IPV6_SLAAC,
+    ipv6_ra_mode: sa.Column[str] = sa.Column(sa.Enum(constants.IPV6_SLAAC,
                                      constants.DHCPV6_STATEFUL,
                                      constants.DHCPV6_STATELESS,
                                      name='ipv6_ra_modes'),
                              nullable=True)
-    ipv6_address_mode = sa.Column(sa.Enum(constants.IPV6_SLAAC,
+    ipv6_address_mode: sa.Column[str] = sa.Column(sa.Enum(constants.IPV6_SLAAC,
                                           constants.DHCPV6_STATEFUL,
                                           constants.DHCPV6_STATELESS,
                                           name='ipv6_address_modes'),

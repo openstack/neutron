@@ -93,8 +93,8 @@ class DVRResourceOperationHandler:
     necessary.
     """
 
-    related_dvr_router_hosts = {}
-    related_dvr_router_routers = {}
+    related_dvr_router_hosts: dict[tuple[str, str], set[str]] = {}
+    related_dvr_router_routers: dict[tuple[str, str], set[str]] = {}
 
     @property
     def l3plugin(self):

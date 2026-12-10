@@ -28,7 +28,7 @@ class Trunk(standard_attr.HasStandardAttributes, model_base.BASEV2,
 
     __tablename__ = 'trunks'
 
-    admin_state_up = sa.Column(
+    admin_state_up: sa.Column[bool] = sa.Column(
         sa.Boolean(), nullable=False, server_default=sql.true())
     name = sa.Column(sa.String(db_const.NAME_FIELD_SIZE))
     port_id = sa.Column(sa.String(36),

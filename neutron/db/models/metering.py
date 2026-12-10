@@ -20,7 +20,7 @@ from neutron.db.models import l3 as l3_models
 
 
 class MeteringLabelRule(model_base.BASEV2, model_base.HasId):
-    direction = sa.Column(sa.Enum('ingress', 'egress',
+    direction: sa.Column[str] = sa.Column(sa.Enum('ingress', 'egress',
                                   name='meteringlabels_direction'))
     remote_ip_prefix = sa.Column(sa.String(64))
     source_ip_prefix = sa.Column(sa.String(64))

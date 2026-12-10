@@ -180,13 +180,13 @@ class NeutronObject(obj_base.VersionedObject,
                     obj_base.ComparableVersionedObject,
                     metaclass=abc.ABCMeta):
 
-    synthetic_fields = []
-    extra_filter_names = set()
+    synthetic_fields: list[str] = []
+    extra_filter_names: set[str] = set()
 
     # To use lazy queries for child objects, you must set the ORM
     # relationship in the db model to 'dynamic'. By default, all
     # children are eager loaded.
-    lazy_fields = set()
+    lazy_fields: set[str] = set()
 
     def __init__(self, context=None, **kwargs):
         super().__init__(context, **kwargs)
@@ -448,7 +448,7 @@ class NeutronDbObject(NeutronObject, metaclass=DeclarativeObject):
     # 'unique_keys' is a list of unique keys that can be used with get_object
     # instead of 'primary_keys' (e.g. [['key1'], ['key2a', 'key2b']]).
     # By default 'unique_keys' will be inherited from the 'db_model'
-    unique_keys = []
+    unique_keys: list[list[str]] = []
 
     # this is a dict to store the association between the foreign key and the
     # corresponding key in the main table for a synthetic field of a specific
@@ -457,7 +457,7 @@ class NeutronDbObject(NeutronObject, metaclass=DeclarativeObject):
     # field of class Port. So foreign_keys = {'Port': {'port_id': 'id'}}.
     # The assumption is the association is the same for all object fields.
     # E.g. all the port extension will use 'port_id' as key.
-    foreign_keys = {}
+    foreign_keys: dict[str, dict[str, str]] = {}
 
     fields_no_update: list[str] = []
 
@@ -467,7 +467,7 @@ class NeutronDbObject(NeutronObject, metaclass=DeclarativeObject):
     # loaded entities.
     # Examples: {'synthetic_field_name': 'relationship_name_in_model'}
     #           {'field_name_in_object': 'field_name_in_db'}
-    fields_need_translation = {}
+    fields_need_translation: dict[str, str] = {}
 
     # obj_extra_fields defines properties that are not part of the model
     # but we want to expose them for easier usage of the object.
