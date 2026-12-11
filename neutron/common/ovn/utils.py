@@ -926,12 +926,11 @@ def get_datapath_type(sb_idl, hostname=None, _uuid=None):
 
 def get_controller_agent_id(chassis_name):
     """Return the Neutron agent ID of the ovn-controller of a chassis."""
-    try:
-        return str(uuid.UUID(chassis_name))
-    except ValueError:
-        # OVS system-id could be a non UUID formatted string.
-        return str(uuid.uuid5(constants.OVN_CHASSIS_UUID_NAMESPACE,
-                              chassis_name))
+    if common_utils.is_uuid_like(chassis_name):
+        return chassis_name
+    # OVS system-id could be a non UUID formatted string.
+    return str(uuid.uuid5(constants.OVN_CHASSIS_UUID_NAMESPACE,
+                          chassis_name))
 
 
 def is_gateway_chassis(chassis):
