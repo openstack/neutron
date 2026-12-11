@@ -69,3 +69,8 @@ class IpamAllocation(model_base.BASEV2):
                                              ondelete="CASCADE"),
                                primary_key=True,
                                nullable=False)
+    __table_args__ = (
+        sa.Index('ix_ipamallocations_subnet_status_ip',
+                 'ipam_subnet_id', 'status', 'ip_address'),
+        model_base.BASEV2.__table_args__,
+    )
