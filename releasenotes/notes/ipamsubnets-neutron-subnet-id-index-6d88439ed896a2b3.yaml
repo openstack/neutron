@@ -1,0 +1,10 @@
+---
+upgrade:
+  - |
+    Add an index on the ``ipamsubnets`` table on the
+    ``neutron_subnet_id`` column. The IPAM DB driver looks up the
+    internal IPAM subnet by its neutron subnet identifier
+    (``IpamSubnetManager.load_by_neutron_subnet_id``) on every IP
+    allocation and deallocation, but the column has neither an index
+    nor a foreign key, so the lookup full-scans the ``ipamsubnets``
+    table on both MySQL/MariaDB and PostgreSQL.
