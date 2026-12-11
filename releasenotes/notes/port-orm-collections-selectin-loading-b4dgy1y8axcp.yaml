@@ -1,0 +1,15 @@
+---
+other:
+  - |
+    The ``Port`` ORM one-to-many relationships ``port_bindings`` and
+    ``security_groups`` are now loaded with the ``selectin`` strategy
+    instead of ``joined``. Any ``Port`` query previously returned a
+    cartesian product of ``port_bindings x security_groups`` rows per
+    port, multiplying the database response payload and the SQLAlchemy
+    post-processing time in port, router, and floating IP retrieval
+    operations. The new loading strategy returns only one row per port
+    from the main query and loads both collections with independent
+    ``WHERE port_id IN (...)`` queries, reducing the data transferred
+    from the database by 60-90% in benchmarks with realistic port
+    security group and port binding counts, and speeding up port
+    retrieval by up to 2.2x.
