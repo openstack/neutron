@@ -976,6 +976,7 @@ class NeutronDbObject(NeutronObject, metaclass=DeclarativeObject):
         """
         if validate_filters:
             cls.validate_filters(**kwargs)
-        # Succeed if at least a single object matches; no need to fetch more
-        return bool(obj_db_api.count(
-            cls, context, query_limit=1, **cls.modify_fields_to_db(kwargs)))
+        # Succeed if at least a single object matches; no need to count all
+        # matching registers, ``EXISTS`` stops on the first one found.
+        return obj_db_api.objects_exist(
+            cls, context, **cls.modify_fields_to_db(kwargs))
