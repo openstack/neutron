@@ -1,0 +1,11 @@
+---
+fixes:
+  - |
+    [OVN] Deleting an OVN controller agent (``OVN Controller agent`` or
+    ``OVN Controller Gateway agent``) deletes again its OVN Southbound
+    ``Chassis`` and ``Chassis_Private`` registers, also when the ``Chassis``
+    register no longer exists and the ``Chassis_Private`` register is
+    orphaned. Before, the orphaned ``Chassis_Private`` register was kept and
+    the deleted agent was created again when the Neutron server restarted.
+    For more information, see bug
+    `2178245 <https://bugs.launchpad.net/neutron/+bug/2178245>`_.

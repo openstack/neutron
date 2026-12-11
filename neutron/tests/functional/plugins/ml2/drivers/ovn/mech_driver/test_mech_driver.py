@@ -1506,10 +1506,50 @@ class TestAgentApi(base.TestOVNFunctionalBase):
         self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
                           self.context, agent_id)
 
-        # OVN controller agent deletion.
+        # OVN controller agent deletion, that triggers the "Chassis" and
+        # "Chassis_Private" registers deletion.
         controller_id = self.agent_types[ovn_const.OVN_CONTROLLER_AGENT]
         self._check_chassis_registers()
         self.plugin.delete_agent(self.context, controller_id)
+        self._check_chassis_registers(present=False)
+        self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
+                          self.context, controller_id)
+
+    def test_agent_delete_orphaned_chassis_private(self):
+        # "ovn-controller" ends without deleting its "Chassis" and
+        # "Chassis_Private" registers and later only the "Chassis" register
+        # is deleted (e.g.: "ovn-sbctl chassis-del" with OVN < 23.03). The
+        # "Chassis_Private" register is orphaned (chassis=[]).
+        controller_id = self.agent_types[ovn_const.OVN_CONTROLLER_AGENT]
+        self.sb_api.db_destroy('Chassis', self.chassis).execute(
+            check_error=True)
+        n_utils.wait_until_true(
+            lambda: not self.sb_api.lookup(
+                'Chassis_Private', self.chassis).chassis,
+            timeout=10)
+        self.assertTrue(self.plugin.get_agent(self.context, controller_id))
+
+        # The administrator deletes the agent. The orphaned "Chassis_Private"
+        # register is deleted too.
+        self.plugin.delete_agent(self.context, controller_id)
+        self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
+                          self.context, controller_id)
+        self.assertIsNone(self.sb_api.lookup('Chassis_Private', self.chassis,
+                                             default=None))
+
+        # Restart the Neutron server: the IDLs reconnect and receive the
+        # OVN SB database content again.
+        with mock.patch.object(self.mech_driver, '_init_hash_ring'):
+            self.restart(delete_dbs=False)
+
+        # Add a new chassis and wait for its agent. The OVSDB events are
+        # processed in order, thus the events of the orphaned
+        # "Chassis_Private" register received after the restart have been
+        # processed too.
+        self.add_fake_chassis(n_utils.get_rand_name(prefix='testhost-'),
+                              wait_for_agent=True)
+
+        # The deleted agent must not be created again.
         self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
                           self.context, controller_id)
 
