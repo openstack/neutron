@@ -1,0 +1,9 @@
+---
+upgrade:
+  - |
+    Support for ``tenant_id`` in the ``OwnerCheck`` API policy check has
+    been removed. Since its deprecation, the ``project_id`` field should
+    be used instead in any custom policy rule relying on this check.
+    Policy rules referencing ``tenant_id`` (for example
+    ``tenant_id:%(tenant_id)s``) are no longer supported and must be
+    updated to use ``project_id`` instead.
