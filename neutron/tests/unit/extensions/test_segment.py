@@ -3016,6 +3016,58 @@ class TestSegmentHostRoutes(TestSegmentML2):
 
         self.assertEqual([], sub_res['subnet']['host_routes'])
 
+    def test_host_routes_one_subnet_query_per_subnet_delete(self):
+        """The subnets of a routed network are queried once per event.
+
+        When a subnet of a routed network is deleted, the host routes of
+        the remaining subnets are recalculated reusing a single subnet
+        list query, instead of re-querying the network subnets once per
+        recalculated subnet.
+        """
+        gateway_ips = ['10.0.1.1', '10.0.2.1', '10.0.3.1']
+        cidrs = ['10.0.1.0/24', '10.0.2.0/24', '10.0.3.0/24']
+        physnets = ['physnet0', 'physnet1', 'physnet2']
+        segmentation_ids = [200, 201, 202]
+        with self.network() as network:
+            net = network['network']
+            subnets = []
+            for idx, (gateway_ip, cidr, physnet, segmentation_id) in \
+                    enumerate(zip(gateway_ips, cidrs, physnets,
+                                  segmentation_ids)):
+                segment = self._test_create_segment(
+                    network_id=net['id'],
+                    physical_network=physnet,
+                    network_type=constants.TYPE_VLAN,
+                    segmentation_id=segmentation_id)['segment']
+                with self.subnet(network=network,
+                                 segment_id=segment['id'],
+                                 gateway_ip=gateway_ip,
+                                 cidr=cidr) as subnet:
+                    subnets.append(subnet['subnet'])
+
+        with mock.patch.object(
+                seg_plugin.SegmentHostRoutes, '_get_subnets',
+                side_effect=seg_plugin.SegmentHostRoutes._get_subnets,
+                autospec=True) as mock_get_subnets:
+            del_req = self.new_delete_request('subnets', subnets[0]['id'])
+            del_req.get_response(self.api)
+
+        # One query to fetch the subnets of the network, reused to
+        # recalculate the host routes of each remaining subnet, plus
+        # one query per recalculation triggered by the "BEFORE_UPDATE"
+        # callback of each "update_subnet" call. Before the subnets
+        # were reused, each recalculated subnet re-queried the network
+        # subnets, doubling the number of queries.
+        self.assertEqual(3, mock_get_subnets.call_count)
+        for subnet in subnets[1:]:
+            sh_req = self.new_show_request('subnets', subnet['id'])
+            raw_res = sh_req.get_response(self.api)
+            sub_res = self.deserialize(self.fmt, raw_res)
+            routes = {(route['destination'], route['nexthop'])
+                      for route in sub_res['subnet']['host_routes']}
+            self.assertNotIn((cidrs[0], gateway_ips[1]), routes)
+            self.assertNotIn((cidrs[0], gateway_ips[2]), routes)
+
     def test_host_routes_two_subnets_then_change_gateway_ip(self):
         gateway_ips = ['10.0.1.1', '10.0.2.1']
         cidrs = ['10.0.1.0/24', '10.0.2.0/24']

@@ -597,7 +597,8 @@ class SegmentHostRoutes:
                                               host_routes=None,
                                               gateway_ip=None,
                                               old_gateway_ip=None,
-                                              deleted_cidr=None):
+                                              deleted_cidr=None,
+                                              subnets=None):
         """Calculate host routes for routed network.
 
         This method is used to calculate the host routes for routed networks
@@ -614,6 +615,9 @@ class SegmentHostRoutes:
         :param old_gateway_ip: The old gateway IP address of the subnet when it
                                is changed on update.
         :param deleted_cidr: The cidr of a deleted subnet.
+        :param subnets: The list of subnets of the routed network, if already
+                        fetched by the caller. If None, the subnets are
+                        queried from the database.
         :returns Host routes with routes for the other subnet's on the routed
                  network appended unless a route to the destination already
                  exists.
@@ -629,7 +633,8 @@ class SegmentHostRoutes:
             if delete_route in host_routes:
                 host_routes.remove(delete_route)
 
-        for subnet in self._get_subnets(context, network_id):
+        for subnet in (subnets if subnets is not None else
+                       self._get_subnets(context, network_id)):
             if (subnet.id == subnet_id or subnet.segment_id == segment_id or
                     subnet.ip_version != ip_version):
                 continue
@@ -674,7 +679,8 @@ class SegmentHostRoutes:
         :param network_id: Network ID
         :param deleted_cidr: The cidr of a deleted subnet.
         """
-        for subnet in self._get_subnets(context, network_id):
+        subnets = self._get_subnets(context, network_id)
+        for subnet in subnets:
             host_routes = [{'destination': str(route.destination),
                             'nexthop': route.nexthop}
                            for route in subnet.host_routes]
@@ -686,7 +692,8 @@ class SegmentHostRoutes:
                 segment_id=subnet.segment_id,
                 host_routes=copy.deepcopy(host_routes),
                 gateway_ip=subnet.gateway_ip,
-                deleted_cidr=deleted_cidr)
+                deleted_cidr=deleted_cidr,
+                subnets=subnets)
             if self._host_routes_need_update(host_routes, calc_host_routes):
                 LOG.debug(
                     "Updating host routes for subnet %s on routed network %s",
