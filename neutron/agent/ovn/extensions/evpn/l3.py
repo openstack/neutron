@@ -35,16 +35,26 @@ class L3EvpnManager:
     """
 
     def __init__(self):
-        self._fsm = fsm.EvpnFSM()
+        self._fsm = fsm.EvpnFSM(provision=self._provision,
+                                deprovision=self._deprovision)
+        self._svd = None
+        self._config = None
+        self._driver = None
+        self._executor = None
         self._nl_dispatcher = None
 
-    def setup(self, svd, config, driver):
+    def setup(self, svd, config, driver, executor):
         """Start provisioning and VRF monitoring.
 
         Port_Binding events may be received before setup; VRF events are only
-        received after it, once the netlink dispatcher is started.
+        received after it, once the netlink dispatcher is started. The FSM
+        only provisions an instance once its VRF exists, so nothing is
+        submitted to the executor before setup.
         """
-        self._fsm.setup(svd, config, driver)
+        self._svd = svd
+        self._config = config
+        self._driver = driver
+        self._executor = executor
         vrf_handler = netlink_monitor.VrfHandler(self)
         self._nl_dispatcher = nl_dispatcher.NetlinkDispatcher(
             rtnl.RTMGRP_LINK)
@@ -78,3 +88,30 @@ class L3EvpnManager:
 
     def vrf_deleted(self, vrf):
         self._fsm.advance(fsm.EVPNEvent.VRF_DELETE, vrf)
+
+    # FSM callbacks. They run under the FSM lock, so the tasks reach the
+    # executor in transition order. The instance fields are copied because
+    # the FSM may change them before the task runs.
+    def _provision(self, evpn):
+        self._executor.submit(evpn.vrf, self._do_provision,
+                              evpn.vrf, evpn.vni, evpn.vid, evpn.mac)
+
+    def _deprovision(self, evpn):
+        # NOTE: If deprovision fails in the FRR driver, the VNI can remain
+        # mapped to the old VRF. A later provision of a different EVPN
+        # instance that reuses the same VNI will then fail, e.g.
+        # "Failed to create cfgdata: vni 100 is already mapped to another
+        # vrf". FRR does not support force-updating a VNI mapping; the
+        # stale mapping must be deleted before the VNI can be reused.
+        # This is a known limitation and is not addressed yet.
+        self._executor.submit(evpn.vrf, self._do_deprovision,
+                              evpn.vrf, evpn.vni, evpn.vid)
+
+    # Executor tasks, run on the executor's worker thread.
+    def _do_provision(self, vrf, vni, vid, mac):
+        self._svd.add_vni(vni, vid, vrf, mac, self._config.br_mtu)
+        self._driver.create_router(vrf, vni)
+
+    def _do_deprovision(self, vrf, vni, vid):
+        self._svd.del_vni(vni, vid)
+        self._driver.delete_router(vrf, vni)

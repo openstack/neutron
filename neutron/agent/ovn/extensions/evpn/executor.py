@@ -26,7 +26,7 @@ LOG = log.getLogger(__name__)
 
 @dataclasses.dataclass
 class _Task:
-    """A single provisioning or deprovisioning command."""
+    """A queued action and its retry state."""
     action: typing.Callable
     args: tuple
     retries_left: int
@@ -37,85 +37,46 @@ class _Task:
 class EvpnExecutor:
     """Single-threaded EVPN provisioning executor with dedup queue.
 
-    Public methods ``provision(evpn)`` and ``deprovision(evpn)`` are
-    fire-and-forget: they place a command on the ``_ready`` queue and
-    return immediately.  A single daemon worker thread processes the
-    queue in FIFO order.
+    ``submit(key, action, *args)`` is fire-and-forget: it places a task
+    on the ``_ready`` queue and returns immediately.  A single daemon
+    worker thread runs the queued tasks in FIFO order, so all host
+    configuration (SVD, FRR) is serialized.
 
-    Submitting a new command for the same VRF overwrites any pending
-    entry in both ``_ready`` and ``_deferred`` (automatic dedup).
-    Both queues are keyed by VRF name, matching EvpnFSM.instances.
+    Tasks are keyed by an opaque, hashable key chosen by the caller.
+    Submitting a new task for the same key overwrites any pending task
+    in both ``_ready`` and ``_deferred`` (automatic dedup), so callers
+    must make sure the latest task for a key brings it to the desired
+    state on its own.  The executor is shared, so a key must identify
+    one resource across all callers; otherwise one caller's task can
+    silently replace another's.  Callers must also pass the arguments
+    by value: they are used later, on the worker thread.
 
-    On failure, a command is moved to ``_deferred`` with an
-    exponential backoff.  The worker continues processing other ready
-    items while deferred commands wait.
+    On failure, a task is moved to ``_deferred`` with an exponential
+    backoff.  The worker continues processing other ready tasks while
+    deferred ones wait.
     """
 
-    def __init__(self, svd, br_mtu, driver,
-                 max_retries=4,
-                 initial_backoff=1.0,
-                 max_backoff=60.0):
+    def __init__(self, max_retries=4, initial_backoff=1.0, max_backoff=60.0):
         self._max_retries = max_retries
         self._initial_backoff = initial_backoff
         self._max_backoff = max_backoff
-        self._ready = collections.OrderedDict()   # vrf -> _Task
-        self._deferred = {}                        # vrf -> _Task
+        self._ready = collections.OrderedDict()   # key -> _Task
+        self._deferred = {}                        # key -> _Task
         self._cond = threading.Condition()
-        self._svd = svd
-        self._br_mtu = br_mtu
-        self._driver = driver
         self._worker = threading.Thread(target=self._run, daemon=True)
         self._worker.start()
 
-    def provision(self, evpn):
-        """Queue a provision command for *evpn*.
-
-        Captures vrf/vni/vid/mac eagerly so concurrent FSM mutations
-        cannot affect the worker thread.
-        """
-        vrf, vni, vid, mac = evpn.vrf, evpn.vni, evpn.vid, evpn.mac
+    def submit(self, key, action, *args):
+        """Queue action(*args) under *key*, replacing any pending task."""
         task = _Task(
-            action=self._do_provision,
-            args=(vrf, vni, vid, mac),
+            action=action,
+            args=args,
             retries_left=self._max_retries,
             backoff=self._initial_backoff)
-        self._submit(vrf, task)
-
-    def deprovision(self, evpn):
-        """Queue a deprovision command for *evpn*.
-
-        Captures vrf/vni/vid eagerly so the FSM can clear the instance
-        fields immediately after this call returns.
-        """
-        # NOTE: If deprovision fails in the FRR driver, the VNI can remain
-        # mapped to the old VRF. A later provision of a different EVPN
-        # instance that reuses the same VNI will then fail, e.g.
-        # "Failed to create cfgdata: vni 100 is already mapped to another
-        # vrf". FRR does not support force-updating a VNI mapping; the
-        # stale mapping must be deleted before the VNI can be reused.
-        # This is a known limitation and is not addressed yet.
-        vrf, vni, vid = evpn.vrf, evpn.vni, evpn.vid
-        task = _Task(
-            action=self._do_deprovision,
-            args=(vrf, vni, vid),
-            retries_left=self._max_retries,
-            backoff=self._initial_backoff)
-        self._submit(vrf, task)
-
-    def _do_provision(self, vrf, vni, vid, mac):
-        self._svd.add_vni(vni, vid, vrf, mac, self._br_mtu)
-        self._driver.create_router(vrf, vni)
-
-    def _do_deprovision(self, vrf, vni, vid):
-        self._svd.del_vni(vni, vid)
-        self._driver.delete_router(vrf, vni)
-
-    def _submit(self, vrf, task):
-        """Insert or overwrite a command for *vrf* and wake the worker."""
         with self._cond:
-            self._ready[vrf] = task
-            self._ready.move_to_end(vrf)
-            self._deferred.pop(vrf, None)
+            self._ready[key] = task
+            self._ready.move_to_end(key)
+            self._deferred.pop(key, None)
             self._cond.notify()
 
     def _promote_deferred(self):
@@ -124,12 +85,12 @@ class EvpnExecutor:
         Must be called with self._cond held.
         """
         now = time.monotonic()
-        due = [vrf for vrf, task in self._deferred.items()
+        due = [key for key, task in self._deferred.items()
                if task.retry_after <= now]
-        for vrf in due:
-            task = self._deferred.pop(vrf)
-            self._ready[vrf] = task
-            self._ready.move_to_end(vrf)
+        for key in due:
+            task = self._deferred.pop(key)
+            self._ready[key] = task
+            self._ready.move_to_end(key)
 
     def _earliest_retry(self):
         """Return seconds until the soonest deferred item is due.
@@ -154,25 +115,26 @@ class EvpnExecutor:
                         self._promote_deferred()
                     else:
                         self._cond.wait()
-                vrf, task = self._ready.popitem(last=False)
+                key, task = self._ready.popitem(last=False)
 
-            # A newer command for the same vrf may have been submitted
+            # A newer task for the same key may have been submitted
             # between the two lock acquisitions; skip the stale task.
             with self._cond:
-                if vrf in self._ready:
+                if key in self._ready:
                     continue
             try:
                 task.action(*task.args)
             except Exception:
                 task.retries_left -= 1
                 if task.retries_left <= 0:
-                    LOG.exception("Exhausted %d retries", self._max_retries)
+                    LOG.exception("Exhausted %d retries for %s",
+                                  self._max_retries, key)
                     continue
-                LOG.warning("Attempt failed (%d retries left)",
-                            task.retries_left, exc_info=True)
+                LOG.warning("Attempt for %s failed (%d retries left)",
+                            key, task.retries_left, exc_info=True)
                 with self._cond:
-                    if vrf not in self._ready:
+                    if key not in self._ready:
                         task.retry_after = time.monotonic() + task.backoff
                         task.backoff = min(
                             task.backoff * 2, self._max_backoff)
-                        self._deferred[vrf] = task
+                        self._deferred[key] = task

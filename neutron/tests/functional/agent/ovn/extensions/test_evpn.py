@@ -163,8 +163,14 @@ class TestFsmSvdIntegration(base.BaseNetlinkTestCase):
         self.addCleanup(self._safe_delete, self._vx)
         self.addCleanup(self._safe_delete, self._br)
 
-        self._evpn_fsm = fsm.EvpnFSM()
-        self._evpn_fsm.setup(self.svd, self.cfg, mock.Mock())
+        # The tests drive the VRF events themselves, so keep netlink from
+        # reporting the VRF created above.
+        l3_manager = l3.L3EvpnManager()
+        with mock.patch.object(l3.nl_dispatcher, 'NetlinkDispatcher'):
+            l3_manager.setup(
+                self.svd, self.cfg, mock.Mock(),
+                evpn_executor.EvpnExecutor(initial_backoff=0, max_backoff=0))
+        self._evpn_fsm = l3_manager._fsm
 
     def _advance_to_advertising(self, vni, vid):
         svi_name = evpn_const.EVPN_VLAN_IFNAME_PATTERN % {
@@ -274,9 +280,6 @@ class TestFsmSvdIntegration(base.BaseNetlinkTestCase):
 
         self.svd.add_vni = flaky_add_vni
 
-        self._evpn_fsm._executor = evpn_executor.EvpnExecutor(
-            self.svd, self.cfg.br_mtu, mock.Mock(),
-            max_retries=3, initial_backoff=0, max_backoff=0)
         self._evpn_fsm.advance(fsm.EVPNEvent.VRF_CREATE, self._vrf)
         self._evpn_fsm.advance(
             fsm.EVPNEvent.PORT_BINDING_CREATE,
