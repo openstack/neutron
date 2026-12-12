@@ -109,14 +109,24 @@ class DefaultSecurityGroup(model_base.BASEV2, model_base.HasProjectPrimaryKey):
                                   sa.ForeignKey("securitygroups.id",
                                                 ondelete="CASCADE"),
                                   nullable=False)
+    # NOTE(ralonsoh): the "security_group" and "security_group_rule"
+    # backrefs are accessed on every "SecurityGroup" and
+    # "SecurityGroupRule" OVO hydration ("is_default" and
+    # "belongs_to_default_sg" synthetic fields, see
+    # neutron/objects/securitygroup.py). Neither of these relationships
+    # should be eagerly loaded: a "default_security_group" register
+    # hydrates its related "SecurityGroup" ("lazy='joined'") and all its
+    # rules ("lazy='selectin'"). The backrefs should use "lazy='selectin'"
+    # to resolve all loads of a result set in one single query.
     security_group = orm.relationship(
-        SecurityGroup, lazy='joined',
-        backref=orm.backref('default_security_group', cascade='all,delete'),
+        SecurityGroup,
+        backref=orm.backref('default_security_group', cascade='all,delete',
+                            lazy='selectin'),
         primaryjoin="SecurityGroup.id==DefaultSecurityGroup.security_group_id",
     )
     security_group_rule = orm.relationship(
-        SecurityGroupRule, lazy='selectin',
-        backref=orm.backref('default_security_group'),
+        SecurityGroupRule,
+        backref=orm.backref('default_security_group', lazy='selectin'),
         primaryjoin="foreign(SecurityGroupRule.security_group_id) == "
                     "DefaultSecurityGroup.security_group_id",
         viewonly=True,

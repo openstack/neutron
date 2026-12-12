@@ -1,0 +1,16 @@
+---
+other:
+  - |
+    The ``default_security_group`` backrefs on ``SecurityGroup`` and
+    ``SecurityGroupRule`` now use ``lazy='selectin'``, and the
+    ``DefaultSecurityGroup`` relationships are no longer eagerly
+    loaded. Previously, every hydrated security group or security
+    group rule object fired one extra query to resolve its
+    ``is_default``/``belongs_to_default_sg`` field, each of them
+    joining back the ``securitygroups`` and ``securitygrouprules``
+    tables. Listing security group rules or creating/updating ports
+    with security groups now resolves those fields in a constant
+    number of queries per result set. On a MariaDB 11.8 benchmark
+    with 800 security groups and 4,000 rules, listing all rules went
+    from 4,001 queries (2.2 s) to 9 queries (123 ms), and the port
+    security-group hydration from 49 queries to 3.

@@ -14,6 +14,7 @@ import collections
 import itertools
 
 import netaddr
+from neutron_lib.db import api as db_api
 from oslo_utils import uuidutils
 
 from neutron.objects import securitygroup
@@ -151,13 +152,39 @@ class SecurityGroupDbObjTestCase(test_base.BaseDbObjectTestCase,
         self.assertEqual(sg_obj, listed_obj)
 
     def test_get_objects_queries_constant(self):
-        # TODO(electrocucaracha) SecurityGroup is using SecurityGroupRule
-        # object to reload rules, which costs extra SQL query each time
-        # is_default field is loaded as part of get_object(s). SecurityGroup
-        # has defined relationship for SecurityGroupRules, so it should be
-        # possible to reuse side loaded values fo this. To be reworked in
-        # follow-up patch.
-        pass
+        # The "default_security_group" backrefs use "lazy='selectin'":
+        # the "is_default"/"belongs_to_default_sg" fields of a result set
+        # are loaded in a constant number of queries, independently of
+        # how many objects are listed.
+        sg_objs = []
+        for fields in self.obj_fields[:3]:
+            sg_obj = self._make_object(fields.copy())
+            sg_obj.create()
+            sg_objs.append(sg_obj)
+
+        def _count_queries(obj_cls, **kwargs):
+            counter = [0]
+
+            def count(conn, cursor, statement, parameters, context,
+                      executemany):
+                counter[0] += 1
+
+            engine = db_api.CONTEXT_READER.get_engine()
+            db_api.sqla_listen(engine, 'before_cursor_execute', count)
+            self.addCleanup(db_api.sqla_remove, engine,
+                            'before_cursor_execute', count)
+            objs = obj_cls.get_objects(self.context, **kwargs)
+            self.assertGreater(len(objs), 0)
+            return counter[0], objs
+
+        queries_all, objs = _count_queries(securitygroup.SecurityGroup)
+        self.assertEqual(len(sg_objs), len(objs))
+        queries_one, obj_one = _count_queries(
+            securitygroup.SecurityGroup, id=sg_objs[0].id)
+        self.assertEqual(1, len(obj_one))
+        # One "default_security_group" batched query, independently of the
+        # number of listed security groups.
+        self.assertEqual(queries_all, queries_one)
 
     def test_get_object_no_synth(self):
         fields = self.obj_fields[0].copy()
@@ -308,6 +335,43 @@ class SecurityGroupRuleDbObjTestCase(test_base.BaseDbObjectTestCase,
         sg2_rule = self._make_object(fields)
         sg2_rule.create()
         self.assertFalse(sg2_rule.belongs_to_default_sg)
+
+    def test_get_objects_queries_constant(self):
+        # The "default_security_group" backrefs use "lazy='selectin'": the
+        # "belongs_to_default_sg" field of a result set is loaded in a
+        # constant number of queries, independently of how many rules are
+        # listed.
+        rules = []
+        for fields in self.obj_fields[:3]:
+            fields = fields.copy()
+            fields['security_group_id'] = (
+                self._create_test_security_group_id())
+            rule = self._make_object(fields)
+            rule.create()
+            rules.append(rule)
+
+        counter = [0]
+
+        def count(conn, cursor, statement, parameters, context,
+                  executemany):
+            counter[0] += 1
+
+        engine = db_api.CONTEXT_READER.get_engine()
+        db_api.sqla_listen(engine, 'before_cursor_execute', count)
+        self.addCleanup(db_api.sqla_remove, engine,
+                        'before_cursor_execute', count)
+
+        listed_all = securitygroup.SecurityGroupRule.get_objects(self.context)
+        self.assertEqual(len(rules), len(listed_all))
+        queries_all = counter[0]
+        counter[0] = 0
+
+        listed_one = securitygroup.SecurityGroupRule.get_objects(
+            self.context, id=rules[0].id)
+        self.assertEqual(1, len(listed_one))
+        # One "default_security_group" batched query, independently of the
+        # number of listed rules.
+        self.assertEqual(queries_all, counter[0])
 
     def test_object_version_degradation_1_3_to_1_2_no_belongs_to_def_sg(self):
         sg_rule_obj = self._create_test_security_group_rule()
