@@ -717,11 +717,3 @@ class SbAPI(api.API, metaclass=abc.ABCMeta):
         :param chassis_type:    The type of chassis
         :type chassis_type:     string
         """
-
-    @abc.abstractmethod
-    def get_chassis_host_for_port(self, port_id):
-        """Return a list of Chassis name hosting the port
-
-        :param port_id: The port ID
-        :type port_id:  string
-        """

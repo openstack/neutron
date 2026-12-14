@@ -1,0 +1,13 @@
+---
+fixes:
+  - |
+    [OVN] Fixed the external ports (for example, SR-IOV ports without the
+    ``switchdev`` capability) being released after being claimed when there
+    are chassis with ``enable-chassis-as-extport-host`` in the
+    ``ovn-cms-options``. The chassis that claimed the external port was
+    removed from its ``HA_Chassis_Group`` when the port was reported as
+    ``UP``, leaving the port ``DOWN`` with only one of these chassis, or
+    moving it between them in a loop with several. Now the chassis excluded
+    from the external port ``HA_Chassis_Group`` is the chassis of the port
+    binding host, if it is one of these chassis. For more information, see
+    bug `2192383 <https://bugs.launchpad.net/neutron/+bug/2192383>`_.

@@ -210,7 +210,6 @@ class FakeOvsdbSbOvnIdl:
         self.is_table_present.return_value = False
         self.get_chassis_by_card_serial_from_cms_options = mock.Mock()
         self.get_schema_version = mock.Mock(return_value='3.6.0')
-        self.get_chassis_host_for_port = mock.Mock(return_value=set())
 
 
 class FakeOvsdbTransaction:
