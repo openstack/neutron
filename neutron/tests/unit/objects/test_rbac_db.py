@@ -17,11 +17,13 @@ from neutron_lib import context as n_context
 from neutron_lib.db import model_base
 from neutron_lib import exceptions as n_exc
 from neutron_lib.objects import common_types
+from oslo_utils import uuidutils
 from oslo_versionedobjects import fields as obj_fields
 import sqlalchemy as sa
 
 from neutron.db import rbac_db_models
 from neutron.extensions import rbac as ext_rbac
+from neutron.objects import address_group
 from neutron.objects import base
 from neutron.objects.db import api as obj_db_api
 from neutron.objects import rbac_db
@@ -317,6 +319,32 @@ class RbacNeutronDbObjectTestCase(test_rbac.RBACBaseObjectIfaceTestCase,
         test_neutron_obj = self._test_class()
         self.assertFalse(test_neutron_obj.to_dict()['shared'])
 
+    def test_load_object_sets_shared_and_skips_to_dict_rbac_query(self):
+        ctx = n_context.Context(project_id='proj-a')
+        rbac_entry = mock.Mock(action=rbac_db_models.ACCESS_SHARED,
+                               target_project='*')
+        db_obj = FakeDbModel(
+            id=uuidutils.generate_uuid(),
+            field1='val1',
+            rbac_entries=[rbac_entry],
+        )
+        obj = self._test_class._load_object(ctx, db_obj)
+        self.assertTrue(obj.shared)
+        self.assertTrue(obj._shared_db_synced)
+        self.assertEqual(set(), obj.obj_what_changed())
+        with mock.patch.object(
+                self._test_class, 'is_shared_with_project') as mock_is_shared:
+            self.assertTrue(obj.to_dict()['shared'])
+            mock_is_shared.assert_not_called()
+
+        # Unsaved in-memory changes to 'shared' must not bypass the DB check.
+        obj.shared = False
+        with mock.patch.object(
+                self._test_class, 'is_shared_with_project',
+                return_value=True) as mock_is_shared:
+            self.assertTrue(obj.to_dict()['shared'])
+            mock_is_shared.assert_called_once_with(ctx, obj.id, 'proj-a')
+
     @mock.patch.object(_test_class, 'attach_rbac')
     @mock.patch.object(obj_db_api, 'get_object',
                        return_value=['fake_rbac_policy'])
@@ -346,3 +374,77 @@ class RbacNeutronDbObjectTestCase(test_rbac.RBACBaseObjectIfaceTestCase,
         self.assertEqual(rbac_pol['action'], rbac_db_models.ACCESS_SHARED)
         self.assertEqual(rbac_pol['object_type'],
                          self._test_class.rbac_db_cls.db_model.object_type)
+
+
+class RbacNeutronDbObjectSqlTestCase(testlib_api.SqlTestCase):
+
+    def test_to_dict_rbac_sync_lifecycle_with_db(self):
+        ctx = n_context.Context(user_id='user-1', project_id='proj-owner',
+                                is_admin=True)
+        ag = address_group.AddressGroup(
+            ctx, id=uuidutils.generate_uuid(), name='ag1',
+            project_id='proj-owner', shared=True)
+        ag.create()
+        # create() attaches RBAC entries outside db_obj.rbac_entries, so the
+        # flag must be cleared and to_dict() must fall back to querying DB.
+        self.assertFalse(ag._shared_db_synced)
+        self.assertIs(True, ag.to_dict()['shared'])
+
+        # Fetching via get_objects() hydrates 'shared' from rbac_entries and
+        # marks it synced so to_dict() issues no per-object RBAC query.
+        fetched = address_group.AddressGroup.get_objects(ctx, id=ag.id)
+        self.assertEqual(1, len(fetched))
+        self.assertTrue(fetched[0]._shared_db_synced)
+        self.assertIs(True, fetched[0].shared)
+        with mock.patch.object(
+                address_group.AddressGroup,
+                'is_shared_with_project') as mock_is_shared:
+            self.assertIs(True, fetched[0].to_dict()['shared'])
+            mock_is_shared.assert_not_called()
+
+        # update() clears the flag so to_dict() reflects the updated RBAC rows.
+        fetched[0].shared = False
+        fetched[0].update()
+        self.assertFalse(fetched[0]._shared_db_synced)
+        self.assertIs(False, fetched[0].to_dict()['shared'])
+
+    def test_get_shared_with_project_exists_query(self):
+        ctx = n_context.get_admin_context()
+        ag_id = uuidutils.generate_uuid()
+        ag = address_group.AddressGroup(
+            ctx, id=ag_id, name='ag-exists', project_id='proj-owner',
+            shared=False)
+        ag.create()
+
+        self.assertIs(
+            False,
+            address_group.AddressGroup.get_shared_with_project(
+                ctx, address_group.AddressGroupRBAC, ag_id, 'proj-target'))
+
+        address_group.AddressGroupRBAC(
+            ctx, project_id='proj-owner', object_id=ag_id,
+            action=rbac_db_models.ACCESS_SHARED,
+            target_project='proj-target').create()
+        self.assertIs(
+            True,
+            address_group.AddressGroup.get_shared_with_project(
+                ctx, address_group.AddressGroupRBAC, ag_id, 'proj-target'))
+        self.assertIs(
+            False,
+            address_group.AddressGroup.get_shared_with_project(
+                ctx, address_group.AddressGroupRBAC, ag_id, 'proj-other'))
+
+        # Multiple matching entries ('*' and specific project) still return
+        # a boolean True via EXISTS.
+        address_group.AddressGroupRBAC(
+            ctx, project_id='proj-owner', object_id=ag_id,
+            action=rbac_db_models.ACCESS_SHARED,
+            target_project='*').create()
+        self.assertIs(
+            True,
+            address_group.AddressGroup.get_shared_with_project(
+                ctx, address_group.AddressGroupRBAC, ag_id, 'proj-target'))
+        self.assertIs(
+            True,
+            address_group.AddressGroup.get_shared_with_project(
+                ctx, address_group.AddressGroupRBAC, ag_id, 'proj-other'))
