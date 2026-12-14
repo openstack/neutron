@@ -467,7 +467,8 @@ class BaseTestCase(DietTestCase):
         self.addCleanup(fake_notifier.reset)
         if notification_driver is None:
             notification_driver = [fake_notifier.__name__]
-        cfg.CONF.set_override("notification_driver", notification_driver)
+        cfg.CONF.set_override("driver", notification_driver,
+                              group="oslo_messaging_notifications")
 
     def setup_rootwrap(self):
         agent_config.register_root_helper(cfg.CONF)
