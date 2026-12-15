@@ -1370,6 +1370,18 @@ class TestPortBindingLiveMigrationFlow(base.TestOVNFunctionalBase,
 
     def setUp(self, **kwargs):
         super().setUp(**kwargs)
+        # NOTE(ralonsoh): these tests bind the ports in the SB database only,
+        # so the ML2 port binding never gets a host assigned. In that case,
+        # ``update_lsp_host_info()`` loops in
+        # ``_wait_for_active_port_bindings_host()`` (3 attempts, waiting
+        # between 2 and 3 seconds each) on the SB IDL notification thread.
+        # That blocks the dispatch of the ``Port_Binding`` events these
+        # tests wait for, making ``_bind_port_to_chassis()`` time out. The
+        # host information update is not relevant for these tests.
+        host_info_patcher = mock.patch.object(
+            ovn_client.OVNClient, 'update_lsp_host_info')
+        host_info_patcher.start()
+        self.addCleanup(host_info_patcher.stop)
         self.src_chassis = self.add_fake_chassis('src-host', azs=[])
         self.dst_chassis = self.add_fake_chassis(
             'dst-host', azs=[],
