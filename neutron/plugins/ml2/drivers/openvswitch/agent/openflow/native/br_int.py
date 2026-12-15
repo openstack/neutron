@@ -51,9 +51,7 @@ class OVSIntegrationBridge(ovs_bridge.OVSAgentBridge,
                            br_dvr_process.OVSDVRInterfaceMixin):
     """openvswitch agent br-int specific logic."""
 
-    of_tables = constants.INT_BR_ALL_TABLES + (
-        constants.ARP_DVR_MAC_TO_DST_MAC,
-        constants.ARP_DVR_MAC_TO_DST_MAC_PHYSICAL)
+    of_tables = constants.INT_BR_ALL_TABLES
 
     def setup_default_table(self, enable_openflow_dhcp=False,
                             enable_dhcpv6=False, enable_dns_forwarder=False):
