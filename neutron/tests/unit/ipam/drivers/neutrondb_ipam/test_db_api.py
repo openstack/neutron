@@ -13,6 +13,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from neutron_lib import constants as n_const
 from neutron_lib import context
 from oslo_utils import uuidutils
 
@@ -83,14 +84,22 @@ class TestIpamSubnetManager(testlib_api.SqlTestCase):
         self.assertFalse(self.subnet_manager.check_unique_allocation(
             self.ctx, self.subnet_ip))
 
-    def test_list_allocations(self):
-        ips = ['1.2.3.4', '1.2.3.6', '1.2.3.7']
-        for ip in ips:
-            self.subnet_manager.create_allocation(self.ctx, ip)
-        allocs = self.subnet_manager.list_allocations(self.ctx)
-        self.assertEqual(len(ips), len(allocs))
-        for allocation in allocs:
-            self.assertIn(str(allocation.ip_address), ips)
+    def test_list_allocations_ip_addresses(self):
+        status_ips = {
+            n_const.IPAM_ALLOCATION_STATUS_ALLOCATED:
+                ['1.2.3.4', '1.2.3.6', '1.2.3.7'],
+            None: ['1.2.3.8'],
+        }
+        for status, ips in status_ips.items():
+            for _ip in ips:
+                self.subnet_manager.create_allocation(
+                    self.ctx, _ip, status=status)
+
+        for status, ips in status_ips.items():
+            query = self.subnet_manager.list_allocations_ip_addresses(
+                self.ctx, status=status)
+            retrieved_ips = [row[0] for row in query]
+            self.assertEqual(sorted(ips), sorted(retrieved_ips))
 
     def _test_create_allocation(self):
         self.subnet_manager.create_allocation(self.ctx,

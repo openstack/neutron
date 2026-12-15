@@ -162,14 +162,9 @@ class NeutronDbSubnet(ipam_base.Subnet):
         """Generate a set of IPs from the set of available addresses."""
         allocated_ips = []
         requested_num_addresses = num_addresses
-
-        allocations = self.subnet_manager.list_allocations(context)
-        # It is better not to use 'netaddr.IPSet.add',
-        # because _compact_single_network in 'IPSet.add'
-        # is quite time consuming.
         ip_allocations = netaddr.IPSet(
-            [netaddr.IPAddress(allocation.ip_address)
-             for allocation in allocations])
+            [row[0] for row in
+             self.subnet_manager.list_allocations_ip_addresses(context)])
 
         for ip_pool in self.subnet_manager.list_pools(context):
             ip_set = netaddr.IPSet()
