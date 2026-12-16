@@ -133,7 +133,8 @@ class LocalIPAgentExtension(l2_extension.L2AgentExtension):
         if ((local_ip_updates['added'] or local_ip_updates['deleted']) and
                 not port.get('local_vlan')):
             LOG.debug("Port %s has no local VLAN assigned yet. "
-                      "Skipping Local IP handling till next iteration.")
+                      "Skipping Local IP handling till next iteration.",
+                      port_id)
             self._notify_port_updated(context, port['port_id'])
             return
 
