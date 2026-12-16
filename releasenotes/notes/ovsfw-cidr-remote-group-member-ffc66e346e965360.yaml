@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The OVS firewall driver no longer loses the flows of other remote group
+    members in a network when a remote group member with a CIDR address goes
+    away, for example a port with a CIDR in its allowed address pairs.
+    Before, new connections that these flows allowed were dropped until the
+    OVS agent was restarted.

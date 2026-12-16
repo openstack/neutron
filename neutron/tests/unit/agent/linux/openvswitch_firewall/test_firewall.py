@@ -12,6 +12,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import collections
 from unittest import mock
 
 from neutron_lib.agent.common import constants as agent_consts
@@ -512,6 +513,77 @@ class TestConjIPFlowManager(base.BaseTestCase):
         self.driver.delete_flow_for_ip_and_mac.assert_called_once_with(
             '10.22.3.4', 'ff:ee:dd:cc:bb:aa', 'ingress', 'IPv4', 100,
             {self.conj_id})
+
+    def _update_flows_added(self, flow_state, addr_to_conj,
+                            conj_id_to_remove=None,
+                            ethertype=constants.IPv4):
+        self.manager._update_flows_for_vlan_subr(
+            constants.INGRESS_DIRECTION, ethertype, self.vlan_tag,
+            flow_state, addr_to_conj, conj_id_to_remove, 'ofport1')
+        added = collections.defaultdict(set)
+        for call in self.driver._add_flow.call_args_list:
+            src = call[1].get('nw_src') or call[1]['ipv6_src']
+            added[src].add(call[1]['actions'])
+        return added
+
+    def test_update_flows_cidr_removed_readds_ips_inside(self):
+        cidr = ('10.100.0.0/20', 'fa:16:3e:00:00:01')
+        inside = ('10.100.1.55', 'fa:16:3e:00:00:02')
+        outside = ('10.200.0.5', 'fa:16:3e:00:00:03')
+        added = self._update_flows_added(
+            {cidr: [8], inside: [16], outside: [16]},
+            {inside: [16], outside: [16]})
+        self.assertEqual(
+            {'10.100.1.55/32': {'conjunction(16,1/2)',
+                                'conjunction(17,1/2)'}},
+            added)
+
+    def test_update_flows_cidr_removed_readds_ips_inside_ipv6(self):
+        cidr = ('2001:db8::/32', 'fa:16:3e:00:00:01')
+        inside = ('2001:db8:0:1::55', 'fa:16:3e:00:00:02')
+        outside = ('2001:db9::5', 'fa:16:3e:00:00:03')
+        added = self._update_flows_added(
+            {cidr: [8], inside: [16], outside: [16]},
+            {inside: [16], outside: [16]}, ethertype=constants.IPv6)
+        self.assertEqual(
+            {'2001:db8:0:1::55/128': {'conjunction(16,1/2)',
+                                      'conjunction(17,1/2)'}},
+            added)
+
+    def test_update_flows_ip_removed_keeps_cidr_around(self):
+        cidr = ('10.100.0.0/20', 'fa:16:3e:00:00:01')
+        inside = ('10.100.1.55', 'fa:16:3e:00:00:02')
+        added = self._update_flows_added({cidr: [8], inside: [16]},
+                                         {cidr: [8]})
+        self.assertEqual({}, added)
+
+    def test_update_flows_any_ip_with_mac_removed(self):
+        any_ip = ('0.0.0.0/0', 'fa:16:3e:00:00:01')
+        member = ('10.100.1.55', 'fa:16:3e:00:00:02')
+        added = self._update_flows_added({any_ip: [8], member: [16]},
+                                         {member: [16]})
+        self.assertEqual({}, added)
+
+    def test_update_flows_any_ip_without_mac_removed(self):
+        any_ip = ('0.0.0.0/0', None)
+        member = ('10.100.1.55', 'fa:16:3e:00:00:02')
+        added = self._update_flows_added({any_ip: [8], member: [16]},
+                                         {member: [16]})
+        self.assertEqual(
+            {'10.100.1.55/32': {'conjunction(16,1/2)',
+                                'conjunction(17,1/2)'}},
+            added)
+
+    def test_update_flows_conj_id_removed_from_cidr_readds_ips_inside(self):
+        cidr = ('10.100.0.0/20', 'fa:16:3e:00:00:01')
+        inside = ('10.100.1.55', 'fa:16:3e:00:00:02')
+        added = self._update_flows_added(
+            {cidr: [8, 16], inside: [16]}, {cidr: [16], inside: [16]},
+            conj_id_to_remove=[{8}])
+        expected_actions = {'conjunction(16,1/2)', 'conjunction(17,1/2)'}
+        self.assertEqual({'10.100.0.0/20': expected_actions,
+                          '10.100.1.55/32': expected_actions},
+                         added)
 
 
 class FakeOVSPort:
