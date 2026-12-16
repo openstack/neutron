@@ -622,24 +622,47 @@ class TestOVNFunctionalBase(testlib_api.MySQLTestCaseMixin,
         ).execute(check_error=True)
         if wait_for_agent:
             plugin = directory.get_plugin()
-            ctx = n_context.get_admin_context()
-            n_utils.wait_until_true(
-                lambda: bool(plugin.get_agents(
-                    ctx, filters={'host': [host], 'alive': [True]})),
-                timeout=15)
+            timeout = 15
+
+            def _agent_reported():
+                # NOTE(ralonsoh): a new context is created on every poll.
+                # ``Context.session`` caches the session object, so reusing
+                # the same context could keep reading from a DB snapshot
+                # taken before the SB OVSDB notify thread committed the
+                # agent row.
+                return bool(plugin.get_agents(
+                    n_context.get_admin_context(),
+                    filters={'host': [host], 'alive': [True]}))
+
+            try:
+                n_utils.wait_until_true(_agent_reported, timeout=timeout)
+            except n_utils.WaitTimeout:
+                # Log the agents reported for this host without the "alive"
+                # filter, to know whether the agent row was not created or
+                # it was created but considered not alive.
+                agents = plugin.get_agents(
+                    n_context.get_admin_context(), filters={'host': [host]})
+                LOG.error('Agent on host %(host)s was not reported as alive '
+                          'after %(timeout)d seconds; agents found: '
+                          '%(agents)s',
+                          {'host': host, 'timeout': timeout,
+                           'agents': agents})
+                raise
         return name
 
     def del_fake_chassis(self, chassis, if_exists=True):
         self.sb_api.chassis_del(
             chassis, if_exists=if_exists).execute(check_error=True)
         plugin = directory.get_plugin()
-        ctx = n_context.get_admin_context()
         agent_id = ovn_utils.get_controller_agent_id(chassis)
         try:
-            agent = plugin.get_agent(ctx, agent_id)
+            agent = plugin.get_agent(n_context.get_admin_context(), agent_id)
             if agent['alive']:
+                # NOTE(ralonsoh): a new context is created on every poll,
+                # see the comment in ``add_fake_chassis``.
                 n_utils.wait_until_true(
-                    lambda: not plugin.get_agent(ctx, agent_id)['alive'],
+                    lambda: not plugin.get_agent(
+                        n_context.get_admin_context(), agent_id)['alive'],
                     timeout=15)
         except Exception:
             pass
