@@ -466,7 +466,8 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
         with l3plugin._nb_ovn.transaction(check_error=True) as txn:
             for router_id in router_ids:
                 l3plugin._ovn_client.update_router_routes(
-                    context, router_id, add, remove, add_columns, txn=txn)
+                    context, router_id, add, remove, add_columns, txn=txn,
+                    route_filter=utils.is_lrouter_gateway_route)
 
     @staticmethod
     @registry.receives(

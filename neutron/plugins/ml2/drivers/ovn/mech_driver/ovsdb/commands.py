@@ -967,11 +967,12 @@ class AddStaticRouteCommand(command.BaseCommand):
 
 
 class DelStaticRoutesCommand(command.BaseCommand):
-    def __init__(self, api, lrouter, routes, if_exists):
+    def __init__(self, api, lrouter, routes, if_exists, route_filter=None):
         super().__init__(api)
         self.lrouter = lrouter
         self.routes = routes
         self.if_exists = if_exists
+        self.route_filter = route_filter
 
     def run_idl(self, txn):
         try:
@@ -987,7 +988,8 @@ class DelStaticRoutesCommand(command.BaseCommand):
         for route in getattr(lrouter, 'static_routes', []):
             route_tuple = (getattr(route, 'ip_prefix', ''),
                            getattr(route, 'nexthop', ''))
-            if route_tuple in self.routes:
+            if (route_tuple in self.routes and
+                    (self.route_filter is None or self.route_filter(route))):
                 routes_to_be_deleted.append(route)
 
         for route in routes_to_be_deleted:

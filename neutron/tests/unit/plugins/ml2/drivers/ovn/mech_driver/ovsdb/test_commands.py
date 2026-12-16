@@ -957,6 +957,28 @@ class TestDelStaticRoutesCommand(TestBaseCommand):
             fake_lrouter.delvalue.assert_called_with(
                 'static_routes', mock.ANY)
 
+    def test_static_route_del_extra_route_only(self):
+        def route(external_ids):
+            return fakes.FakeOvsdbRow.create_one_ovsdb_row(attrs={
+                'ip_prefix': n_const.IPv4_ANY, 'nexthop': '192.0.2.1',
+                'external_ids': external_ids})
+
+        extra = route({ovn_const.OVN_LRSR_EXT_ID_KEY: 'true'})
+        gateway = route({ovn_const.OVN_LRSR_EXT_ID_KEY: 'true',
+                         ovn_const.OVN_ROUTER_IS_EXT_GW: 'true'})
+        unmanaged = route({})
+        router = fakes.FakeOvsdbRow.create_one_ovsdb_row()
+        router.static_routes = [extra, gateway, unmanaged]
+        with mock.patch.object(idlutils, 'row_by_value', return_value=router):
+            cmd = commands.DelStaticRoutesCommand(
+                self.ovn_api, router.name, [(extra.ip_prefix, extra.nexthop)],
+                if_exists=True, route_filter=utils.is_lrouter_extra_route)
+            cmd.run_idl(self.transaction)
+        router.delvalue.assert_called_once_with('static_routes', extra)
+        extra.delete.assert_called_once_with()
+        gateway.delete.assert_not_called()
+        unmanaged.delete.assert_not_called()
+
     def test_static_route_del_not_found(self):
         fake_static_route1 = fakes.FakeOvsdbRow.create_one_ovsdb_row(
             attrs={'ip_prefix': '50.0.0.0/24', 'nexthop': '40.0.0.101'})

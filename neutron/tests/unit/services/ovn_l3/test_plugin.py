@@ -668,7 +668,8 @@ class BaseTestOVNL3RouterPluginMixin:
             ip_prefix='2.2.2.0/24', nexthop='10.0.0.3',
             external_ids={'neutron:is_static_route': 'true'})
         self.l3_inst._nb_ovn.delete_static_routes.assert_called_once_with(
-            'neutron-router-id', [('1.1.1.0/24', '10.0.0.2')])
+            'neutron-router-id', [('1.1.1.0/24', '10.0.0.2')],
+            route_filter=utils.is_lrouter_extra_route)
 
     @mock.patch.object(utils, 'get_lrouter_non_gw_routes')
     @mock.patch('neutron.db.extraroute_db.ExtraRoute_dbonly_mixin.'
@@ -698,7 +699,8 @@ class BaseTestOVNL3RouterPluginMixin:
                                             self, payload)
         self.l3_inst._nb_ovn.add_static_route.assert_not_called()
         self.l3_inst._nb_ovn.delete_static_routes.assert_called_once_with(
-            'neutron-router-id', [('1.1.1.0/24', '10.0.0.2')])
+            'neutron-router-id', [('1.1.1.0/24', '10.0.0.2')],
+            route_filter=utils.is_lrouter_extra_route)
 
     @mock.patch('neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.'
                 'ovn_client.OVNClient._get_v4_network_of_all_router_ports')
@@ -3259,7 +3261,8 @@ class OVNL3ExtrarouteTests(test_l3_gw.ExtGwModeIntTestCase,
                           'neutron:subnet_id': subnet_id,
                           'neutron:is_static_route': 'true'})
         self.l3_inst._nb_ovn.delete_static_routes.assert_called_once_with(
-            'neutron-fake_device', [(constants.IPv4_ANY, '120.0.0.1')])
+            'neutron-fake_device', [(constants.IPv4_ANY, '120.0.0.1')],
+            route_filter=utils.is_lrouter_gateway_route)
 
     def test_router_update_gateway_upon_subnet_create_max_ips_ipv6(self):
         # HA_Chassis_Group lookup.
