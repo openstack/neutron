@@ -57,7 +57,7 @@ MAX_TAGS_COUNT = 50
 TAG_PLUGIN_TYPE = 'TAG'
 
 TAG_SUPPORTED_RESOURCES = standard_attr.get_tag_resource_parent_map()
-TAG_ATTRIBUTE_MAP = {
+TAG_ATTRIBUTE_MAP: dict[str, dict[str, typing.Any]] = {
     TAGS: {'allow_post': False, 'allow_put': False,
            'is_visible': True, 'is_filter': True},
     TAGS_ANY: {'allow_post': False, 'allow_put': False,
@@ -68,7 +68,6 @@ TAG_ATTRIBUTE_MAP = {
                    'is_visible': False, 'is_filter': True},
 }
 
-TAG_ATTRIBUTE_MAP_PORTS: dict[str, typing.Any]
 TAG_ATTRIBUTE_MAP_PORTS = copy.deepcopy(TAG_ATTRIBUTE_MAP)
 TAG_ATTRIBUTE_MAP_PORTS[TAGS] = {
         'allow_post': True, 'allow_put': False,
