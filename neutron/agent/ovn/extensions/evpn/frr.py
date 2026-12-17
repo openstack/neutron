@@ -22,14 +22,13 @@ from neutron.agent.linux.evpn_router import interface as evpn_interface
 LOG = log.getLogger(__name__)
 
 
-class FsmFrrVrfHandler(evpn_interface.EVPNRouterVrfHandler):
-    """No-op VRF handler for the FSM-driven EVPN lifecycle.
+class NoopVrfHandler(evpn_interface.EVPNRouterVrfHandler):
+    """No-op VRF handler for the EVPN extension.
 
-    The FSM relies on netlink RTM_NEWLINK / RTM_DELLINK events (via
-    VrfHandler) to track VRF creation and deletion. Because VRF
-    lifecycle is already managed by those netlink-driven state
-    transitions, FrrVtyshDriver must not create or delete VRFs
-    itself — this handler satisfies the interface with no-ops.
+    The Linux VRFs are created and deleted by OVN, and the extension tracks
+    their lifecycle through netlink RTM_NEWLINK / RTM_DELLINK events. FRR
+    must therefore neither create nor delete VRFs itself; this handler
+    satisfies the interface with no-ops.
     """
 
     def ensure_vrf_exists(self, vrf_name: str) -> None:
@@ -41,17 +40,27 @@ class FsmFrrVrfHandler(evpn_interface.EVPNRouterVrfHandler):
                   type(self).__name__, "ensure_vrf_deleted", vrf_name)
 
 
-class FsmFrrVtyshDriver(frr_driver.FrrVtyshDriver):
-    """FRR driver adapter for the EVPN FSM
+class EvpnFrrVtyshDriver:
+    """FRR interface of the EVPN extension.
 
-    This class is set to operate on a single ASN and BGP router ID.
+    Wraps a generic FrrVtyshDriver bound to the single ASN and BGP router ID
+    shared by every EVPN instance on the host, so callers only deal with
+    VRF names and VNIs.
     """
 
     def __init__(self, peer_interface: str, bgp_router_id: str):
         self._asn = cfg.CONF.ovn_evpn.bgp_as
         self._bgp_router_id = bgp_router_id
         self._bgp_password = cfg.CONF.ovn_evpn.bgp_password
-        super().__init__(peer_interface, FsmFrrVrfHandler())
+        self._driver = frr_driver.FrrVtyshDriver(
+            peer_interface, NoopVrfHandler())
+
+    def _bgp_router_config(self) -> evpn_interface.BGPRouterConfig:
+        return evpn_interface.BGPRouterConfig(
+            asn=self._asn,
+            bgp_router_id=self._bgp_router_id,
+            bgp_password=self._bgp_password,
+        )
 
     def _router_config(
         self, vrf_name: str, vni: int
@@ -64,8 +73,12 @@ class FsmFrrVtyshDriver(frr_driver.FrrVtyshDriver):
             bgp_password=self._bgp_password,
         )
 
+    def ensure_bgp_router(self) -> None:
+        """Ensure the default BGP router with the l2vpn evpn AF exists."""
+        self._driver.ensure_bgp_router(self._bgp_router_config())
+
     def create_router(self, vrf_name: str, vni: int) -> None:
-        return self.create_evpn_router(self._router_config(vrf_name, vni))
+        self._driver.create_evpn_router(self._router_config(vrf_name, vni))
 
     def delete_router(self, vrf_name: str, vni: int) -> None:
-        return self.delete_evpn_router(self._router_config(vrf_name, vni))
+        self._driver.delete_evpn_router(self._router_config(vrf_name, vni))

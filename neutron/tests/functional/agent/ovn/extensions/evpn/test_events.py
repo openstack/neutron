@@ -166,7 +166,7 @@ class BaseEvpnEventsTestCase(base.TestOVNFunctionalBase):
                                   'register_vxlan_vnifilter'), \
                 mock.patch.object(evpn_svd.EvpnSvd, 'create'), \
                 mock.patch('neutron.agent.ovn.extensions.evpn'
-                           '.fsm_frr_driver.FsmFrrVtyshDriver',
+                           '.frr.EvpnFrrVtyshDriver',
                            return_value=mock.Mock()), \
                 mock.patch.object(nl_dispatcher.NetlinkDispatcher, 'start'):
             agt.start()
