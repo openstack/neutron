@@ -45,6 +45,8 @@ class TestGetOvnApis(base.BaseTestCase):
                  ovsdb_monitor.BaseOvnSbIdl),
                 (service.RpcWorker, ovsdb_monitor.BaseOvnIdl,
                  ovsdb_monitor.BaseOvnSbIdl),
+                (service.AllServicesNeutronWorker, ovsdb_monitor.BaseOvnIdl,
+                 ovsdb_monitor.BaseOvnSbIdl),
                 (wsgi.WorkerService, ovsdb_monitor.OvnNbIdl,
                  ovsdb_monitor.OvnSbIdl)):
             with self.subTest(worker=worker_class.__name__), \

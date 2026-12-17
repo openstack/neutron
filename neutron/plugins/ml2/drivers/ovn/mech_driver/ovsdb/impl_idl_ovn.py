@@ -64,6 +64,10 @@ _WORKER_OVS_IDLS = {
         'nb_ovs_idl': maintenance.MaintenanceOvnNbIdl,
         'sb_ovs_idl': ovsdb_monitor.BaseOvnSbIdl,
     },
+    n_service.AllServicesNeutronWorker: {
+        'nb_ovs_idl': ovsdb_monitor.BaseOvnIdl,
+        'sb_ovs_idl': ovsdb_monitor.BaseOvnSbIdl,
+    },
 }
 
 

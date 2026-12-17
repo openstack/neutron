@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    With ML2/OVN, the ``neutron-periodic-workers`` process now opens its OVN
+    Northbound and Southbound connections at startup. Before, periodic
+    workers running in this process could hang forever when they triggered an
+    ML2/OVN callback, for example when deleting a port. This process now opens
+    2 more OVSDB connections per host (NB + SB) and keeps a full copy of the
+    NB DB in memory, the same as one RPC worker.
