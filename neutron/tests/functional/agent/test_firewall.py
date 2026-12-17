@@ -621,6 +621,41 @@ class FirewallTestCase(BaseFirewallTestCase):
         self.tester.assert_no_connection(protocol=self.tester.ICMP,
                                          direction=self.tester.EGRESS)
 
+    def test_remote_group_cidr_member_removed(self):
+        self.tester.set_peer_port_as_vm_port()
+
+        peer_sg_id = 'peer_sg_id'
+        cidr_sg_id = 'cidr_sg_id'
+        peer_port_desc = self._create_port_description(
+            self.tester.peer_port_id,
+            [self.tester.peer_ip_address],
+            self.tester.peer_mac_address,
+            [peer_sg_id],
+            self.net_id)
+        self.firewall.update_security_group_rules(
+            peer_sg_id, [{'ethertype': 'IPv4', 'direction': 'egress'}])
+        self.firewall.update_security_group_members(peer_sg_id, {'IPv4': [
+            (self.tester.peer_ip_address, self.tester.peer_mac_address)]})
+        self.firewall.update_security_group_members(cidr_sg_id, {'IPv4': [
+            (str(netaddr.IPNetwork(self.ip_cidr).cidr), 'fa:16:3e:00:00:01')]})
+        self.firewall.prepare_port_filter(peer_port_desc)
+
+        vm_sg_rules = [{'ethertype': 'IPv4', 'direction': 'ingress',
+                        'protocol': 'icmp', 'remote_group_id': peer_sg_id},
+                       {'ethertype': 'IPv4', 'direction': 'ingress',
+                        'protocol': 'tcp', 'remote_group_id': cidr_sg_id}]
+        self._apply_security_group_rules(self.FAKE_SECURITY_GROUP_ID,
+                                         vm_sg_rules)
+        self.tester.assert_connection(protocol=self.tester.ICMP,
+                                      direction=self.tester.INGRESS)
+
+        self._apply_security_group_members(cidr_sg_id, {'IPv4': []})
+
+        self.tester.assert_connection(protocol=self.tester.ICMP,
+                                      direction=self.tester.INGRESS)
+        self.tester.assert_no_connection(protocol=self.tester.TCP,
+                                         direction=self.tester.INGRESS)
+
     def test_related_connection(self):
         """Test ICMP net unreachable packets get back
 

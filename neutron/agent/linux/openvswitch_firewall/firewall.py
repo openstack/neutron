@@ -417,6 +417,7 @@ class ConjIPFlowManager:
         # creating the flows for the current IPs.
         self.driver.delete_flows_for_flow_state(
             flow_state, addr_to_conj, direction, ethertype, vlan_tag)
+        deleted_addrs = set(flow_state) - set(addr_to_conj)
         for conj_id_set in conj_id_to_remove:
             # Remove any remaining flow with remote SG/AG ID conj_id_to_remove
             for (current_ip, current_mac), conj_ids in flow_state.items():
@@ -424,13 +425,18 @@ class ConjIPFlowManager:
                 self.driver.delete_flow_for_ip_and_mac(
                     current_ip, current_mac, direction, ethertype,
                     vlan_tag, conj_ids_to_remove)
+                if conj_ids_to_remove:
+                    deleted_addrs.add((current_ip, current_mac))
 
         # NOTE(hangyang): Handle add/delete overlapped IPs among
-        # remote security groups and remote address groups
-        removed_ips = {
-            str(netaddr.IPNetwork(addr).cidr)
-            for addr, _ in set(flow_state) - set(addr_to_conj)
-        }
+        # remote security groups and remote address groups.
+        # The non-strict delete of nw_src=CIDR also deletes the flows of all
+        # addresses inside the CIDR, of all remote groups in this network.
+        # The delete of the any address with a MAC also matches dl_src, so it
+        # deletes only the flows of that MAC.
+        deleted_nets = netaddr.IPSet(
+            netaddr.IPNetwork(addr).cidr for addr, mac in deleted_addrs
+            if not (mac and netaddr.IPNetwork(addr).prefixlen == 0))
         ip_to_conj = collections.defaultdict(set)
         for (addr, mac), conj_ids in addr_to_conj.items():
             # Addresses from remote security groups have mac addresses,
@@ -438,7 +444,8 @@ class ConjIPFlowManager:
             ip_to_conj[str(netaddr.IPNetwork(addr).cidr)].update(conj_ids)
 
         for addr, mac in addr_to_conj:
-            ip_cidr = str(netaddr.IPNetwork(addr).cidr)
+            net = netaddr.IPNetwork(addr).cidr
+            ip_cidr = str(net)
             # When the overlapped IP in remote security group and remote
             # address group have different conjunction ids but with the
             # same priority offset, we need to combine the conj_ids together
@@ -447,7 +454,7 @@ class ConjIPFlowManager:
             conj_ids = list(ip_to_conj[ip_cidr])
             conj_ids.sort()
             if (flow_state.get((addr, mac)) == conj_ids and
-                    ip_cidr not in removed_ips):
+                    net not in deleted_nets):
                 # When there are IP overlaps among remote security groups
                 # and remote address groups, removal of the overlapped ips
                 # from one remote group will also delete the flows for the
