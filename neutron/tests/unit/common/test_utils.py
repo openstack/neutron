@@ -13,6 +13,7 @@
 #    under the License.
 
 from concurrent import futures
+import io
 import os.path
 import queue
 import random
@@ -355,6 +356,19 @@ class TestDelayedStringRenderer(base.BaseTestCase):
 
         my_func = mock.MagicMock()
         delayed = utils.DelayedStringRenderer(my_func)
+
+        # The DelayedStringRenderer callable is invoked when a handler
+        # formats the log record, so attach one of our own: a fresh
+        # test worker has no handler at all (the last-resort handler
+        # only handles WARNING and above, which leaves a DEBUG record
+        # unformatted), and without this the test only passes when
+        # another test module in the same worker process happened to
+        # leave a handler behind.
+        stream = io.StringIO()
+        handler = logging.logging.StreamHandler(stream)
+        handler.setLevel(logging.logging.DEBUG)
+        LOG.logger.addHandler(handler)
+        self.addCleanup(LOG.logger.removeHandler, handler)
 
         # set to warning so we shouldn't be logging debug messages
         LOG.logger.setLevel(logging.logging.WARNING)
