@@ -1124,7 +1124,7 @@ class OVSBridge(BaseOVS):
             ports = self.ovsdb.db_find(
                 'Port',
                 ('qos', '=', qos_id),
-                colmuns=['name']).execute(check_error=True)
+                columns=['name']).execute(check_error=True)
             for port in ports:
                 self._set_port_qos(port['name'])
             self._delete_qos(qos_id)
@@ -1241,10 +1241,10 @@ class OVSBridge(BaseOVS):
             return self.ovsdb.db_find(
                 'QoS',
                 ('external_ids', '=', external_ids),
-                colmuns=['_uuid', 'queues']).execute(check_error=True)
+                columns=['_uuid', 'queues']).execute(check_error=True)
 
         return self.ovsdb.db_find(
-            'QoS', colmuns=['_uuid', 'queues']).execute(check_error=True)
+            'QoS', columns=['_uuid', 'queues']).execute(check_error=True)
 
     def _find_qos(self, rule_type_id, qos_type=None):
         qos_regs = self._list_qos(_id=rule_type_id, qos_type=qos_type)
