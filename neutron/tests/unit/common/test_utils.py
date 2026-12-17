@@ -1012,3 +1012,67 @@ class TestTimecost(base.BaseTestCase):
             pass
 
         self.assertEqual('decorated', decorated.__name__)
+
+
+class TestIsUuidLike(base.BaseTestCase):
+    CANONICAL = 'c2b2ce0d-3d7b-4b9e-8b0c-0e1f2a3b4c5d'
+    NOT_UUIDS = (
+        '',
+        'not a uuid',
+        'c2b2ce0d-3d7b-4b9e-8b0c-0e1f2a3b4c5dz',  # extra character
+        'c2b2ce0d3d7b4b9e8b0c0e1f2a3b4c5',  # 31 digits
+        None,
+        12345,
+    )
+
+    def test_canonical_form(self):
+        self.assertTrue(utils.is_uuid_like(self.CANONICAL))
+
+    def test_wrong_dash_position(self):
+        # A 32-digit hex string with a trailing '-39' is not any of the
+        # forms recognized by uuid.UUID(): rejected in both modes.
+        self.assertFalse(utils.is_uuid_like(
+            'c2b2ce0d3d7b4b9e8b0c0e1f2a3b4c5-39'))
+        self.assertFalse(utils.is_uuid_like(
+            'c2b2ce0d3d7b4b9e8b0c0e1f2a3b4c5-39', strict=False))
+
+    def test_uppercase(self):
+        # The strict check only accepts the canonical lowercase form.
+        self.assertFalse(utils.is_uuid_like(self.CANONICAL.upper()))
+        self.assertTrue(utils.is_uuid_like(self.CANONICAL.upper(),
+                                           strict=False))
+
+    def test_32_digit_hex_form(self):
+        self.assertFalse(utils.is_uuid_like(self.CANONICAL.replace('-', '')))
+        self.assertTrue(utils.is_uuid_like(self.CANONICAL.replace('-', ''),
+                                           strict=False))
+
+    def test_braces(self):
+        uuid_str = '{' + self.CANONICAL + '}'
+        self.assertFalse(utils.is_uuid_like(uuid_str))
+        self.assertTrue(utils.is_uuid_like(uuid_str, strict=False))
+
+    def test_urn_prefix(self):
+        uuid_str = 'urn:uuid:' + self.CANONICAL
+        self.assertFalse(utils.is_uuid_like(uuid_str))
+        self.assertTrue(utils.is_uuid_like(uuid_str, strict=False))
+
+    def test_leading_trailing_whitespace(self):
+        # uuid.UUID() does not tolerate surrounding whitespace: rejected
+        # in both modes.
+        uuid_str = '  ' + self.CANONICAL + '  '
+        self.assertFalse(utils.is_uuid_like(uuid_str))
+        self.assertFalse(utils.is_uuid_like(uuid_str, strict=False))
+
+    def test_not_uuids(self):
+        for value in self.NOT_UUIDS:
+            self.assertFalse(utils.is_uuid_like(value),
+                             'Value %r should not be UUID-like' % value)
+            self.assertFalse(utils.is_uuid_like(value, strict=False),
+                             'Value %r should not be UUID-like even in '
+                             'non-strict mode' % value)
+
+    def test_nil_uuid(self):
+        # The nil UUID is a valid UUID in both modes.
+        self.assertTrue(utils.is_uuid_like(
+            '00000000-0000-0000-0000-000000000000'))

@@ -1201,3 +1201,33 @@ def find_unique_sequence(groups):
 
     # Start the recursion at group index 0 with an empty path
     return backtrack(0, [])
+
+
+def is_uuid_like(
+        value: str,
+        strict: bool = True
+) -> bool:
+    """Check if a value looks like a valid UUID.
+
+    Unlike ``oslo_utils.uuidutils.is_uuid_like``, which also accepts
+    non-canonical representations such as the 32-digit hex form,
+    brace-wrapped values or URN-prefixed values, this check only accepts
+    the canonical, dashed 8-4-4-4-12 form
+    (e.g. ``c2b2ce0d-3d7b-4b9e-8b0c-0e1f2a3b4c5d``).
+
+    :param value: The string to verify.
+    :param strict: If True (default), only the canonical lowercase dashed
+        form is accepted. If False, any representation accepted by
+        ``uuid.UUID()`` (case-insensitive, braces, URN prefix, 32-digit
+        hex) passes the check.
+    :returns: True if the value is a valid UUID in the requested form,
+        False otherwise.
+    """
+    try:
+        _uuid = uuid.UUID(value)
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+    if strict:
+        return str(_uuid) == value
+    return True

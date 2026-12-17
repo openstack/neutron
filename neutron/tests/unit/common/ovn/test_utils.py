@@ -17,6 +17,7 @@ from collections import namedtuple
 from os import path
 import shlex
 from unittest import mock
+import uuid
 
 import fixtures
 import neutron_lib
@@ -477,12 +478,18 @@ class TestGetControllerAgentId(base.BaseTestCase):
                          utils.get_controller_agent_id(chassis_name))
 
     def test_uuid_chassis_name_non_canonical(self):
+        # A non-canonical UUID chassis name (uppercase, brace-wrapped,
+        # URN-prefixed or 32-digit hex) is not accepted by the strict
+        # ``is_uuid_like()`` check: the agent ID is derived from it with
+        # ``uuid5()``, as for any other non-UUID system-id. Each string
+        # is a distinct system-id, hence a distinct agent ID.
         chassis_name = uuidutils.generate_uuid()
         for name in (chassis_name.upper(), '{%s}' % chassis_name,
                      'urn:uuid:%s' % chassis_name,
                      chassis_name.replace('-', '')):
-            self.assertEqual(chassis_name,
-                             utils.get_controller_agent_id(name))
+            self.assertEqual(
+                str(uuid.uuid5(constants.OVN_CHASSIS_UUID_NAMESPACE, name)),
+                utils.get_controller_agent_id(name))
 
     def test_non_uuid_chassis_name(self):
         agent_ids = set()
