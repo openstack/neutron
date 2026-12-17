@@ -24,12 +24,10 @@ class TestEvpnFSM(base.BaseTestCase):
 
     def setUp(self):
         super().setUp()
-        self.mock_executor = mock.Mock()
-        self.evpn_fsm = fsm.EvpnFSM()
-        with mock.patch.object(fsm.evpn_executor, 'EvpnExecutor',
-                               return_value=self.mock_executor):
-            self.evpn_fsm.setup(mock.Mock(), mock.Mock(br_mtu=1500),
-                                mock.Mock())
+        self.provision = mock.Mock()
+        self.deprovision = mock.Mock()
+        self.evpn_fsm = fsm.EvpnFSM(provision=self.provision,
+                                    deprovision=self.deprovision)
 
     def test_vrf_then_port_binding_create(self):
         vrf = 'vr0a1b2c3d-fff'
@@ -43,7 +41,7 @@ class TestEvpnFSM(base.BaseTestCase):
         self.assertEqual('aa:bb:cc:dd:ee:ff', evpn.mac)
         self.assertEqual(10, evpn.vni)
         self.assertEqual(1, evpn.vid)
-        self.mock_executor.provision.assert_called_once_with(evpn)
+        self.provision.assert_called_once_with(evpn)
 
     def test_port_binding_then_vrf_create(self):
         vrf = 'vr0a1b2c3d-fff'
@@ -57,7 +55,7 @@ class TestEvpnFSM(base.BaseTestCase):
         self.assertEqual('aa:bb:cc:dd:ee:ff', evpn.mac)
         self.assertEqual(10, evpn.vni)
         self.assertEqual(1, evpn.vid)
-        self.mock_executor.provision.assert_called_once_with(evpn)
+        self.provision.assert_called_once_with(evpn)
 
     def test_advertise_then_port_binding_delete(self):
         """ADVERTISING -> VRF_DELETE -> PB_DELETE destroys instance."""
@@ -74,7 +72,7 @@ class TestEvpnFSM(base.BaseTestCase):
         self.evpn_fsm.advance(
             fsm.EVPNEvent.PORT_BINDING_DELETE, vrf)
         self.assertNotIn(vrf, self.evpn_fsm.instances)
-        self.mock_executor.deprovision.assert_called_once_with(evpn)
+        self.deprovision.assert_called_once_with(evpn)
 
     def test_advertise_then_vrf_delete(self):
         """ADVERTISING -> PB_DELETE -> VRF_DELETE destroys instance."""
@@ -91,7 +89,7 @@ class TestEvpnFSM(base.BaseTestCase):
         self.evpn_fsm.advance(
             fsm.EVPNEvent.VRF_DELETE, vrf)
         self.assertNotIn(vrf, self.evpn_fsm.instances)
-        self.mock_executor.deprovision.assert_called_once_with(evpn)
+        self.deprovision.assert_called_once_with(evpn)
 
     def test_simultaneous_vrf_and_port_binding_create(self):
         """Netlink and SB IDL threads both create for the same VRF."""
@@ -121,7 +119,7 @@ class TestEvpnFSM(base.BaseTestCase):
         self.assertEqual('aa:bb:cc:dd:ee:ff', evpn.mac)
         self.assertEqual(10, evpn.vni)
         self.assertEqual(1, evpn.vid)
-        self.mock_executor.provision.assert_called_once_with(evpn)
+        self.provision.assert_called_once_with(evpn)
 
     def test_simultaneous_vrf_and_port_binding_delete(self):
         """Netlink and SB IDL threads both delete for the same VRF."""
@@ -153,7 +151,7 @@ class TestEvpnFSM(base.BaseTestCase):
             t.join()
 
         self.assertNotIn(vrf, self.evpn_fsm.instances)
-        self.mock_executor.deprovision.assert_called_once_with(evpn)
+        self.deprovision.assert_called_once_with(evpn)
 
     def test_advertise_then_vrf_delete_then_vrf_create(self):
         vrf = 'vr0a1b2c3d-fff'
@@ -172,8 +170,8 @@ class TestEvpnFSM(base.BaseTestCase):
         self.evpn_fsm.advance(
             fsm.EVPNEvent.VRF_CREATE, vrf)
         self.assertEqual(fsm.EVPNState.ADVERTISING, evpn.state)
-        self.assertEqual(2, self.mock_executor.provision.call_count)
-        self.mock_executor.deprovision.assert_called_once_with(evpn)
+        self.assertEqual(2, self.provision.call_count)
+        self.deprovision.assert_called_once_with(evpn)
 
     def test_advertise_then_port_binding_delete_then_port_binding_create(self):
         vrf = 'vr0a1b2c3d-fff'
@@ -199,24 +197,24 @@ class TestEvpnFSM(base.BaseTestCase):
         self.assertEqual('11:22:33:44:55:66', evpn.mac)
         self.assertEqual(20, evpn.vni)
         self.assertEqual(2, evpn.vid)
-        self.assertEqual(2, self.mock_executor.provision.call_count)
-        self.mock_executor.deprovision.assert_called_once_with(evpn)
+        self.assertEqual(2, self.provision.call_count)
+        self.deprovision.assert_called_once_with(evpn)
 
-    def test_executor_not_called_before_advertising(self):
+    def test_not_provisioned_before_advertising(self):
         vrf = 'vr0a1b2c3d-fff'
         self.evpn_fsm.advance(
             fsm.EVPNEvent.VRF_CREATE, vrf)
         evpn = self.evpn_fsm.instances[vrf]
         self.assertEqual(fsm.EVPNState.WAITING_FOR_PORT_BINDING, evpn.state)
-        self.mock_executor.provision.assert_not_called()
-        self.mock_executor.deprovision.assert_not_called()
+        self.provision.assert_not_called()
+        self.deprovision.assert_not_called()
 
-    def test_executor_not_called_port_binding_before_vrf(self):
+    def test_not_provisioned_port_binding_before_vrf(self):
         vrf = 'vr0a1b2c3d-fff'
         self.evpn_fsm.advance(
             fsm.EVPNEvent.PORT_BINDING_CREATE,
             vrf, mac='aa:bb:cc:dd:ee:ff', vni=10, vid=1)
         evpn = self.evpn_fsm.instances[vrf]
         self.assertEqual(fsm.EVPNState.WAITING_FOR_VRF, evpn.state)
-        self.mock_executor.provision.assert_not_called()
-        self.mock_executor.deprovision.assert_not_called()
+        self.provision.assert_not_called()
+        self.deprovision.assert_not_called()

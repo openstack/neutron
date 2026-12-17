@@ -20,6 +20,7 @@ from oslo_config import cfg
 
 from neutron.agent.linux.evpn_router.frr import frr_driver
 from neutron.agent.ovn.extensions import evpn as evpn_ext
+from neutron.agent.ovn.extensions.evpn import executor as evpn_executor
 from neutron.agent.ovn.extensions.evpn import frr as evpn_frr
 from neutron.agent.ovn.extensions.evpn import l3
 from neutron.agent.ovn.extensions.evpn import svd
@@ -88,7 +89,8 @@ class TestL3EvpnManagerLifecycle(base.BaseTestCase):
             svd.EvpnSvd(br_evpn='br-evpn', vxlan_evpn='vxlan-evpn'),
             evpn_ext.EvpnConfig(local_ip='10.0.0.1', mac=MAC, br_mtu=1500),
             evpn_frr.EvpnFrrVtyshDriver(peer_interface='eth1',
-                                        bgp_router_id='10.0.0.1'))
+                                        bgp_router_id='10.0.0.1'),
+            evpn_executor.EvpnExecutor())
 
     def _wait_for_frr(self, line, count=1):
         utils.wait_until_true(lambda: self.vtysh.count(line) == count,
@@ -125,6 +127,9 @@ class TestL3EvpnManagerLifecycle(base.BaseTestCase):
         self.manager.port_binding_deleted(LRP, VRF)
         self._wait_for_frr(NO_VRF_ROUTER)
         self.del_vni.assert_called_once()
+        # The FSM clears the Port_Binding data on delete; deprovisioning
+        # still removes the VNI that was provisioned.
+        self.assertEqual(1, self.vtysh.count('no vni %d' % VNI))
 
     def test_vrf_deleted_deprovisions_until_vrf_returns(self):
         self._provision()

@@ -24,6 +24,7 @@ from neutron._i18n import _
 from neutron.agent.linux import svd as linux_svd
 from neutron.agent.ovn.extensions.evpn import constants as evpn_const
 from neutron.agent.ovn.extensions.evpn import events as evpn_events
+from neutron.agent.ovn.extensions.evpn import executor as evpn_executor
 from neutron.agent.ovn.extensions.evpn import frr as evpn_frr
 from neutron.agent.ovn.extensions.evpn import l3
 from neutron.agent.ovn.extensions.evpn import svd
@@ -95,7 +96,8 @@ class EVPNAgentExtension(ovn_ext_mgr.OVNAgentExtension):
         driver = evpn_frr.EvpnFrrVtyshDriver(
             peer_interface=CONF.ovn_evpn.bgp_local_interface,
             bgp_router_id=self.cfg.local_ip)
-        self._l3.setup(self.svd, self.cfg, driver)
+        executor = evpn_executor.EvpnExecutor()
+        self._l3.setup(self.svd, self.cfg, driver, executor)
         super().start()
 
     @property

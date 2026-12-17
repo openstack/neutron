@@ -19,7 +19,6 @@ import threading
 from oslo_log import log
 
 from neutron.agent.ovn.extensions.evpn import exceptions as evpn_exc
-from neutron.agent.ovn.extensions.evpn import executor as evpn_executor
 
 LOG = log.getLogger(__name__)
 _FSM_LOCK = threading.Lock()
@@ -57,8 +56,8 @@ class EvpnFSM:
     Manages one EVPNInstance per VRF.  L3EvpnManager calls
     advance() on behalf of the event sources (Port_Binding
     events and VrfHandler); the FSM drives state transitions
-    and triggers provisioning actions via a centralized
-    EvpnExecutor.
+    and calls the provision/deprovision callables it was given
+    when an instance starts or stops advertising.
     """
 
     # Transitions in the FSM
@@ -84,13 +83,17 @@ class EvpnFSM:
             (EVPNState.WAITING_FOR_VRF, "_unadvertise"),
     }
 
-    def __init__(self):
-        self.instances = {}  # vrf -> EVPNInstance
-        self._executor = None
+    def __init__(self, provision, deprovision):
+        """Create the FSM.
 
-    def setup(self, svd, config, frr_driver):
-        self._executor = evpn_executor.EvpnExecutor(
-            svd, config.br_mtu, frr_driver)
+        :param provision: called with an EVPNInstance that starts
+                          advertising.
+        :param deprovision: called with an EVPNInstance that stops
+                            advertising, before its fields are cleared.
+        """
+        self.instances = {}  # vrf -> EVPNInstance
+        self._provision = provision
+        self._deprovision = deprovision
 
     def _noop(self, evpn, **kwargs):
         pass
@@ -101,22 +104,22 @@ class EvpnFSM:
         evpn.vid = vid
 
     def _advertise(self, evpn):
-        self._executor.provision(evpn)
+        self._provision(evpn)
 
     def _set_pb_and_advertise(self, evpn, mac, vni, vid):
         evpn.mac = mac
         evpn.vni = vni
         evpn.vid = vid
-        self._executor.provision(evpn)
+        self._provision(evpn)
 
     def _unadvertise_and_clear_pb(self, evpn):
-        self._executor.deprovision(evpn)
+        self._deprovision(evpn)
         evpn.mac = None
         evpn.vni = None
         evpn.vid = None
 
     def _unadvertise(self, evpn):
-        self._executor.deprovision(evpn)
+        self._deprovision(evpn)
 
     def _destroy(self, evpn, **kwargs):
         self.instances.pop(evpn.vrf, None)
