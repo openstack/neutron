@@ -350,7 +350,8 @@ class OVNMechanismDriver(api.MechanismDriver):
     def should_post_fork_initialize(worker_class):
         return worker_class in (wsgi.WorkerService,
                                 worker.MaintenanceWorker,
-                                service.RpcWorker)
+                                service.RpcWorker,
+                                service.AllServicesNeutronWorker)
 
     def _setup_hash_ring(self):
         """Setup the hash ring.

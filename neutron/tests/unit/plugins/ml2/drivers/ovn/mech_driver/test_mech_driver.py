@@ -70,6 +70,7 @@ from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import maintenance
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import ovn_client
 from neutron.plugins.ml2.drivers import type_geneve  # noqa
 from neutron.plugins.ml2 import plugin as ml2_plugin
+from neutron import service
 from neutron.services.revisions import revision_plugin
 from neutron.tests.unit.extensions import test_segment
 from neutron.tests.unit import fake_resources as fakes
@@ -229,6 +230,14 @@ class TestOVNMechanismDriverBase(MechDriverSetupBase,
 
 
 class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
+    def test_post_fork_initialize_services_worker(self):
+        self.mech_driver._post_fork_event.clear()
+        with mock.patch.object(impl_idl_ovn, 'get_ovn_apis',
+                               return_value=(mock.Mock(), mock.Mock())):
+            self.mech_driver.post_fork_initialize(
+                None, None, service.AllServicesNeutronWorker)
+        self.assertTrue(self.mech_driver._post_fork_event.is_set())
+
     def test__get_max_tunid_no_key_set(self):
         self.mech_driver.nb_ovn.nb_global.options.get.return_value = None
         self.assertIsNone(self.mech_driver._get_max_tunid())
