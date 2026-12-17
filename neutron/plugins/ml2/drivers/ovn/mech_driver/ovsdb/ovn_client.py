@@ -1414,13 +1414,11 @@ class OVNClient:
         cidrs = self._get_snat_cidrs_for_external_router(admin_context,
                                                          router_id)
         gw_lrouter_name = utils.ovn_name(router_id)
+        # delete_lrouter_ext_gw already removes the tagged gateway routes.
+        # Deleting by prefix and next hop would also remove user routes.
         deleted_ports = []
         for gw_port in self._get_router_gw_ports(admin_context, router_id):
-            routes_to_delete = []
             for gw_info in self._get_gw_info(admin_context, gw_port):
-                routes_to_delete.append((gw_info.ip_prefix,
-                                         gw_info.gateway_ip))
-
                 if gw_info.ip_version != const.IP_VERSION_4:
                     continue
                 for cidr in cidrs:
@@ -1429,8 +1427,6 @@ class OVNClient:
                         external_ip=gw_info.router_ip,
                         logical_ip=cidr))
 
-            txn.add(self._nb_idl.delete_static_routes(
-                    gw_lrouter_name, routes_to_delete))
             txn.add(self._nb_idl.delete_lrouter_port(
                 utils.ovn_lrouter_port_name(gw_port['id']),
                 gw_lrouter_name))
@@ -1580,7 +1576,8 @@ class OVNClient:
         return False
 
     def update_router_routes(self, context, router_id, add, remove,
-                             add_columns=None, txn=None):
+                             add_columns=None, txn=None,
+                             route_filter=utils.is_lrouter_extra_route):
         if not any([add, remove]):
             return
         lrouter_name = utils.ovn_name(router_id)
@@ -1600,10 +1597,10 @@ class OVNClient:
             (r['destination'], r['nexthop'])
             for r in remove
         ]
-        commands.append(
-            self._nb_idl.delete_static_routes(lrouter_name,
-                                              routes_to_delete)
-        )
+        # A gateway route and an extra route may have the same prefix
+        # and next hop. Only remove routes of the requested kind.
+        commands.append(self._nb_idl.delete_static_routes(
+            lrouter_name, routes_to_delete, route_filter=route_filter))
         self._transaction(commands, txn=txn)
 
     def _get_router_gw_ports(self, context, router_id):

@@ -1131,6 +1131,39 @@ class TestRouter(base.TestOVNFunctionalBase):
                     lrp_name, default_gw).execute(check_error=True):
                 raise AssertionError('Unexpectedly found BFD rows.')
 
+    @ddt.data('remove', 'rebuild')
+    def test_overlapping_default_routes(self, action):
+        network = self._create_ext_network(
+            'ext', 'flat', 'physnet3', None, '10.0.50.1', '10.0.50.0/24')
+        gw_info = {'network_id': network['network']['id'],
+                   'enable_snat': True,
+                   'external_fixed_ips': [{'ip_address': '10.0.50.10'}]}
+        router = self._create_router('router', gw_info=gw_info)
+        router_id = router['id']
+        lr = self.nb_api.lookup('Logical_Router',
+                                ovn_utils.ovn_name(router_id))
+        gateway, = ovn_utils.get_lrouter_ext_gw_static_route(lr)
+        routes = [{'destination': n_consts.IPv4_ANY, 'nexthop': '10.0.50.1'}]
+        self.l3_plugin.update_router(
+            self.context, router_id, {'router': {'routes': routes}})
+        self.assertEqual(routes, ovn_utils.get_lrouter_non_gw_routes(lr))
+        user_route, = [r for r in lr.static_routes if r.uuid != gateway.uuid]
+
+        if action == 'remove':
+            self.l3_plugin.update_router(
+                self.context, router_id, {'router': {'routes': []}})
+            self.assertEqual([gateway.uuid],
+                             [r.uuid for r in lr.static_routes])
+        else:
+            gw_info['external_fixed_ips'] = [{'ip_address': '10.0.50.15'}]
+            self.l3_plugin.update_router(
+                self.context, router_id,
+                {'router': {l3_apidef.EXTERNAL_GW_INFO: gw_info}})
+            new_gateway, = ovn_utils.get_lrouter_ext_gw_static_route(lr)
+            self.assertNotEqual(gateway.uuid, new_gateway.uuid)
+            self.assertCountEqual([user_route.uuid, new_gateway.uuid],
+                                  [r.uuid for r in lr.static_routes])
+
     def test_update_router_single_gw_bfd(self):
         ext1 = self._create_ext_network(
             'ext7', 'flat', 'physnet1', None, "10.0.70.1", "10.0.70.0/24")
@@ -1362,6 +1395,12 @@ class TestRouter(base.TestOVNFunctionalBase):
         self.assertEqual(routes[0].ip_prefix, n_consts.IPv4_ANY)
         self.assertEqual(routes[0].nexthop, '120.0.0.1')
 
+        extra_routes = [{'destination': n_consts.IPv4_ANY,
+                         'nexthop': '120.0.0.1'}]
+        self.l3_plugin.update_router(
+            self.context, router['id'], {'router': {'routes': extra_routes}})
+        self.assertEqual(extra_routes, ovn_utils.get_lrouter_non_gw_routes(lr))
+
         # Update subnet gateway
         new_gateway = '120.0.0.2'
         data = {'subnet': {'gateway_ip': new_gateway}}
@@ -1377,6 +1416,7 @@ class TestRouter(base.TestOVNFunctionalBase):
         self.assertEqual(len(routes), 1)
         self.assertEqual(routes[0].ip_prefix, n_consts.IPv4_ANY)
         self.assertEqual(routes[0].nexthop, '120.0.0.2')
+        self.assertEqual(extra_routes, ovn_utils.get_lrouter_non_gw_routes(lr))
 
     def _create_router_with_gw_chassis(self):
         """Helper to create a router with gateway and return chassis info."""

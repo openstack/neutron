@@ -738,11 +738,22 @@ def is_lsp_router_port(neutron_port=None, lsp=None):
     return False
 
 
+def is_lrouter_gateway_route(route):
+    external_ids = getattr(route, 'external_ids', {})
+    return strutils.bool_from_string(
+        external_ids.get(constants.OVN_ROUTER_IS_EXT_GW, 'false'))
+
+
+def is_lrouter_extra_route(route):
+    external_ids = getattr(route, 'external_ids', {})
+    return (not is_lrouter_gateway_route(route) and
+            strutils.bool_from_string(
+                external_ids.get(constants.OVN_LRSR_EXT_ID_KEY, 'false')))
+
+
 def get_lrouter_ext_gw_static_route(ovn_router):
-    return [route for route in getattr(ovn_router, 'static_routes', []) if
-            strutils.bool_from_string(getattr(
-                route, 'external_ids', {}).get(
-                    constants.OVN_ROUTER_IS_EXT_GW, 'false'))]
+    return [route for route in getattr(ovn_router, 'static_routes', [])
+            if is_lrouter_gateway_route(route)]
 
 
 def get_lrouter_snats(ovn_router):
@@ -750,19 +761,9 @@ def get_lrouter_snats(ovn_router):
 
 
 def get_lrouter_non_gw_routes(ovn_router):
-    routes = []
-    for route in getattr(ovn_router, 'static_routes', []):
-        external_ids = getattr(route, 'external_ids', {})
-        if strutils.bool_from_string(
-                external_ids.get(constants.OVN_ROUTER_IS_EXT_GW, 'false')):
-            continue
-
-        # NOTE(tpsilva): only add Neutron-managed routes
-        if strutils.bool_from_string(
-                external_ids.get(constants.OVN_LRSR_EXT_ID_KEY, 'false')):
-            routes.append({'destination': route.ip_prefix,
-                           'nexthop': route.nexthop})
-    return routes
+    return [{'destination': route.ip_prefix, 'nexthop': route.nexthop}
+            for route in getattr(ovn_router, 'static_routes', [])
+            if is_lrouter_extra_route(route)]
 
 
 def is_ovn_l3(l3_plugin):
