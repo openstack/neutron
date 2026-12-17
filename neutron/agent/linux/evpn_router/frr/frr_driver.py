@@ -55,7 +55,7 @@ class FrrCommandBuilder:
             ) from err
 
     def _build_base_bgp_context(
-            self, config: interface.EVPNRouterConfig,
+            self, config: interface.BGPRouterConfig,
             peer_interface: str) -> dict[str, str]:
         bgp_router_context = {
             'asn': config.asn,
@@ -128,7 +128,7 @@ class FrrCommandBuilder:
             'asn': asn,
         }
 
-    def add_bgp_router_cmds(self, config: interface.EVPNRouterConfig,
+    def add_bgp_router_cmds(self, config: interface.BGPRouterConfig,
                             peer_interface: str) -> str:
         context = self._build_base_bgp_context(
             config=config, peer_interface=peer_interface)
@@ -151,7 +151,7 @@ class FrrCommandBuilder:
         ]
 
     def delete_bgp_router_cmds(
-            self, config: interface.EVPNRouterConfig) -> str:
+            self, config: interface.BGPRouterConfig) -> str:
         context = self._build_delete_bgp_context(config.asn)
         return self._render_template(frr_tmpl.TmplName.DEL_BGP_ROUTER, context)
 
@@ -264,9 +264,16 @@ class FrrVtyshDriver(interface.EVPNRouterDriver):
             existing_asn == asn
         )
 
-    def _create_bgp_router(self, config: interface.EVPNRouterConfig) -> None:
+    def ensure_bgp_router(self, config: interface.BGPRouterConfig) -> None:
+        """Create the default BGP router unless it already exists.
+
+        The default BGP router carries the l2vpn evpn address family shared
+        by every EVPN instance on the host.
+        """
         if self._bgp_router_exist(config.asn, config.bgp_router_id):
             return
+        LOG.debug("Creating BGP router: ASN %s, router ID %s",
+                  config.asn, config.bgp_router_id)
         add_bgp_router_cmd = self.cmd_builder.add_bgp_router_cmds(
             config,
             self.peer_interface)
@@ -275,7 +282,7 @@ class FrrVtyshDriver(interface.EVPNRouterDriver):
     def create_evpn_router(self, config: interface.EVPNRouterConfig) -> None:
         LOG.debug("Creating EVPN router: %s", config)
         self.vrf_handler.ensure_vrf_exists(config.vrf_name)
-        self._create_bgp_router(config)
+        self.ensure_bgp_router(config)
         add_evpn_router_cmd = self.cmd_builder.add_evpn_router_cmds(config)
         self.executor.execute_cmds(add_evpn_router_cmd)
 
