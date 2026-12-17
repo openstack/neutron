@@ -35,6 +35,12 @@ def get_object(obj_cls, context, **kwargs):
         return _get_filter_query(obj_cls, context, **kwargs).first()
 
 
+def objects_exist(obj_cls, context, **kwargs):
+    with db_api.CONTEXT_READER.using(context):
+        query = _get_filter_query(obj_cls, context, **kwargs)
+        return context.session.query(query.exists()).scalar()
+
+
 def count(obj_cls, context, query_field=None, query_limit=None, **kwargs):
     with db_api.CONTEXT_READER.using(context):
         if not query_field and obj_cls.primary_keys:

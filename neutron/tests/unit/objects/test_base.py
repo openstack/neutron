@@ -35,6 +35,7 @@ from oslo_db.sqlalchemy import utils as db_utils
 from oslo_utils import uuidutils
 from oslo_versionedobjects import base as obj_base
 from oslo_versionedobjects import fields as obj_fields
+import sqlalchemy
 from sqlalchemy import orm
 import testtools
 
@@ -2064,6 +2065,32 @@ class BaseDbObjectTestCase(_BaseObjectTestCase,
             self._make_object(fields).create()
         self.assertTrue(self._test_class.objects_exist(
             self.context, validate_filters=False, fake_filter='xxx'))
+
+    def test_objects_exist_no_full_table_count(self):
+        # The existence check must be implemented with an EXISTS query
+        # that stops on the first matching register, not with a count(*)
+        # over all matching registers (see bug 1925528 for context).
+        for fields in self.obj_fields:
+            self._make_object(fields).create()
+
+        queries = []
+
+        def record_query(conn, cursor, statement, *args, **kwargs):
+            queries.append(statement)
+
+        sqlalchemy.event.listen(
+            self.context.session.get_bind(), 'before_cursor_execute',
+            record_query)
+        self.addCleanup(
+            sqlalchemy.event.remove, self.context.session.get_bind(),
+            'before_cursor_execute', record_query)
+        self.assertTrue(self._test_class.objects_exist(self.context))
+        select_queries = [
+            query for query in queries
+            if query.lstrip().upper().startswith('SELECT')]
+        self.assertEqual(1, len(select_queries))
+        self.assertIn('EXISTS', select_queries[0])
+        self.assertNotIn('count(', select_queries[0].lower())
 
     def test_update_object(self):
         fields_to_update = self.get_updatable_fields(
