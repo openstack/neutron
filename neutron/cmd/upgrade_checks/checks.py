@@ -31,6 +31,7 @@ from sqlalchemy import text
 from neutron._i18n import _
 from neutron.common.ovn import exceptions as ovn_exc
 from neutron.common.ovn import utils as ovn_utils
+from neutron.common import utils as common_utils
 from neutron.conf.db import extraroute_db
 from neutron.conf.plugins.ml2 import config as ml2_conf
 from neutron.conf.plugins.ml2.drivers.ovn import ovn_conf
@@ -298,6 +299,26 @@ def get_chassis_with_ovn_metadata_agent():
     return chassis_names
 
 
+def get_non_uuid_chassis_names():
+    """Return Chassis and Chassis_Private names that are not UUID formatted.
+
+    The Chassis name is the local OVS ``external_ids:system-id``, that is
+    expected to be a random UUID. A non-UUID formatted system-id is
+    usually the result of a manual update of this OVS configuration.
+    The name is considered UUID formatted only if it is in the canonical
+    dashed lowercase form, as ``ovn_utils.get_controller_agent_id`` does
+    to decide if the agent ID can be the chassis name itself.
+    """
+    chassis_names = set()
+    sb_api = get_ovn_sb_api()
+    for table in ('Chassis', 'Chassis_Private'):
+        for chassis in sb_api.db_list_rows(
+                table).execute(check_error=True):
+            chassis_names.add(chassis.name)
+    return [name for name in sorted(chassis_names)
+            if not common_utils.is_uuid_like(name)]
+
+
 class CoreChecks(upgrade_checks.BaseChecks):
 
     def __init__(self):
@@ -330,6 +351,8 @@ class CoreChecks(upgrade_checks.BaseChecks):
              self.ovn_for_bm_provisioning_over_ipv6_check),
             (_('OVN Metadata agent check'),
              self.ovn_metadata_agent_check),
+            (_('OVN Chassis name UUID format check'),
+             self.ovn_chassis_name_uuid_check),
             (_('ML2/OVS IGMP Flood check'),
              self.ml2_ovs_igmp_flood_check),
             (_('Floating IP Port forwarding and OVN L3 plugin configuration'),
@@ -667,6 +690,55 @@ class CoreChecks(upgrade_checks.BaseChecks):
             upgradecheck.Code.SUCCESS,
             _('No OVN Metadata agent is registered in the OVN Southbound '
               'database.'))
+
+    @staticmethod
+    def ovn_chassis_name_uuid_check(checker):
+        """Check that the OVN Chassis names are UUID formatted.
+
+        The Chassis name is the local OVS ``external_ids:system-id``.
+        Previous Neutron releases did not impose any format restriction on
+        the chassis name. However, now that the OVN agent health is
+        tracked in the Neutron database, the agent ID of an
+        ``OVN Controller agent`` (and the gateway variant) must be a UUID;
+        on chassis with a non-UUID name, the agent ID is derived from the
+        chassis name. This check warns about chassis with a name that is
+        not a UUID, typically the result of a manual update of the OVS
+        system-id. Non-UUID chassis names are deprecated and will not be
+        accepted in the 2028.1 release.
+        """
+        if 'ovn' not in cfg.CONF.ml2.mechanism_drivers:
+            return upgradecheck.Result(
+                upgradecheck.Code.SUCCESS,
+                _('ML2/OVN mechanism driver is not enabled; skipping OVN '
+                  'Chassis name UUID format check.'))
+        try:
+            chassis_names = get_non_uuid_chassis_names()
+        except RuntimeError:
+            return upgradecheck.Result(
+                upgradecheck.Code.WARNING,
+                _('Invalid OVN connection parameters provided. OVN Chassis '
+                  'name UUID format check could not be completed.'))
+        except Exception as err:
+            return upgradecheck.Result(
+                upgradecheck.Code.WARNING,
+                _('Failed to connect to OVN Southbound database. OVN Chassis '
+                  'name UUID format check could not be completed. '
+                  'Error: %s') % err)
+
+        if chassis_names:
+            return upgradecheck.Result(
+                upgradecheck.Code.WARNING,
+                _('The following OVN Chassis names are not UUID formatted: '
+                  '%(chassis)s. The Chassis name is the local OVS '
+                  '``external_ids:system-id`` and should be a UUID. '
+                  'Non-UUID chassis names are deprecated and will not be '
+                  'accepted in the 2028.1 release. Please update the OVS '
+                  'system-id of those hosts to a UUID.') %
+                {'chassis': ', '.join(chassis_names)})
+
+        return upgradecheck.Result(
+            upgradecheck.Code.SUCCESS,
+            _('All OVN Chassis names are UUID formatted.'))
 
     @staticmethod
     def ml2_ovs_igmp_flood_check(checker):

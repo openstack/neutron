@@ -265,7 +265,63 @@ class TestChecks(base.BaseTestCase):
         result = checks.CoreChecks.ovn_metadata_agent_check(mock.ANY)
         self.assertEqual(Code.WARNING, result.code)
 
-    def test_ovn_port_forwarding_configuration_check_no_ovn_l3_router(self):
+    def test_ovn_chassis_name_uuid_check_not_ovn_backend(self):
+        cfg.CONF.set_override('mechanism_drivers', 'openvswitch', group='ml2')
+        with mock.patch.object(
+                checks, 'get_non_uuid_chassis_names') as mock_get:
+            result = checks.CoreChecks.ovn_chassis_name_uuid_check(mock.ANY)
+            self.assertEqual(Code.SUCCESS, result.code)
+            mock_get.assert_not_called()
+
+    @mock.patch.object(checks, 'get_non_uuid_chassis_names')
+    def test_ovn_chassis_name_uuid_check_success(self, mock_get_chassis):
+        cfg.CONF.set_override('mechanism_drivers', 'ovn', group='ml2')
+        mock_get_chassis.return_value = []
+        result = checks.CoreChecks.ovn_chassis_name_uuid_check(mock.ANY)
+        self.assertEqual(Code.SUCCESS, result.code)
+        mock_get_chassis.assert_called_once_with()
+
+    @mock.patch.object(checks, 'get_non_uuid_chassis_names')
+    def test_ovn_chassis_name_uuid_check_warning(self, mock_get_chassis):
+        cfg.CONF.set_override('mechanism_drivers', 'ovn', group='ml2')
+        mock_get_chassis.return_value = ['compute1', 'compute2']
+        result = checks.CoreChecks.ovn_chassis_name_uuid_check(mock.ANY)
+        self.assertEqual(Code.WARNING, result.code)
+        self.assertIn('compute1', result.details)
+        self.assertIn('compute2', result.details)
+
+    @mock.patch.object(checks, 'get_non_uuid_chassis_names')
+    def test_ovn_chassis_name_uuid_check_ovn_connection_error(
+            self, mock_get_chassis):
+        cfg.CONF.set_override('mechanism_drivers', 'ovn', group='ml2')
+        mock_get_chassis.side_effect = RuntimeError
+        result = checks.CoreChecks.ovn_chassis_name_uuid_check(mock.ANY)
+        self.assertEqual(Code.WARNING, result.code)
+
+    @mock.patch.object(checks, 'get_ovn_sb_api')
+    def test_get_non_uuid_chassis_names(self, mock_sb_api):
+        # NOTE: ``name`` is a reserved keyword in ``mock.Mock``, the
+        # attribute is set once the mock instance is created.
+        mock_chassis = []
+        for chassis_name in ('not-a-uuid', 'compute1',
+                             'f81d4fae7dec11d0a76500a0c91e6bf6',
+                             'f81d4fae-7dec-11d0-a765-00a0c91e6bf6'):
+            chassis = mock.Mock()
+            chassis.name = chassis_name
+            mock_chassis.append(chassis)
+        mock_sb_api.return_value.db_list_rows.return_value.execute.\
+            return_value = mock_chassis
+        names = checks.get_non_uuid_chassis_names()
+        mock_sb_api.assert_called_once_with()
+        # NOTE: only the canonical dashed 8-4-4-4-12 lowercase form is
+        # considered UUID formatted; the 32-digit hex form is flagged
+        # because ``get_controller_agent_id()`` derives the agent ID
+        # from such a non-canonical chassis name.
+        self.assertEqual(
+            ['compute1', 'f81d4fae7dec11d0a76500a0c91e6bf6', 'not-a-uuid'],
+            names)
+
+    def test_port_forwarding_configuration_check_no_ovn_l3_router(self):
         cfg.CONF.set_override("service_plugins", 'router,some-other-plugin')
         with mock.patch.object(
                 ovn_utils,

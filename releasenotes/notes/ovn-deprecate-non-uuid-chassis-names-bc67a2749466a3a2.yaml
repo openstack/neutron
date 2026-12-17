@@ -1,0 +1,15 @@
+---
+upgrade:
+  - |
+    A new upgrade check now reports the OVN Chassis that have a name
+    (the local OVS ``external_ids:system-id``) that is not a UUID, typically
+    the result of a manual update of the OVS system-id. Previous Neutron
+    releases did not impose any format restriction on the chassis name;
+    however, now that the OVN agent health is tracked in the Neutron
+    database, the IDs of the ``OVN Controller agent`` and
+    ``OVN Controller Gateway agent`` must be UUIDs. Agents on chassis with
+    a non-UUID name get an ID derived from the chassis name (see the
+    release note ``ovn-controller-agent-non-uuid-chassis-name``).
+    Non-UUID chassis names are deprecated and will not be accepted in the
+    2028.1 release. Deployments using non-UUID chassis names should update
+    the OVS system-id of those hosts to a UUID before upgrading to 2028.1.
