@@ -21,7 +21,7 @@ from pyroute2.netlink.rtnl import ifinfmsg
 from neutron.agent.linux import svd as linux_svd
 from neutron.agent.ovn.extensions import evpn as evpn_ext
 from neutron.agent.ovn.extensions.evpn import exceptions as evpn_exc
-from neutron.agent.ovn.extensions.evpn import fsm
+from neutron.agent.ovn.extensions.evpn import l3
 from neutron.agent.ovn.extensions.evpn import netlink_monitor
 from neutron.agent.ovn.extensions.evpn import svd
 from neutron.conf.agent.ovn.evpn import config as evpn_conf
@@ -62,9 +62,8 @@ class TestEVPNAgentExtension(base.BaseTestCase):
         mock.patch.object(privileged_svd,
                           'register_vxlan_vnifilter').start()
         self.mock_svd_cls = mock.patch.object(svd, 'EvpnSvd').start()
-        self.mock_nl = mock.patch('neutron.agent.ovn.extensions'
-                                  '.evpn.nl_dispatcher'
-                                  '.NetlinkDispatcher').start()
+        self.mock_nl = mock.patch.object(
+            l3.nl_dispatcher, 'NetlinkDispatcher').start()
         mock.patch.object(evpn_ext.net_lib, 'get_random_mac',
                           return_value=self.MAC).start()
         mock.patch.object(evpn_ext.EVPNAgentExtension,
@@ -134,18 +133,15 @@ class TestVrfHandler(base.BaseTestCase):
 
     def setUp(self):
         super().setUp()
-        self._evpn_fsm = fsm.EvpnFSM()
-        with mock.patch.object(fsm.evpn_executor, 'EvpnExecutor',
-                               return_value=mock.Mock()):
-            self._evpn_fsm.setup(mock.Mock(), mock.Mock(br_mtu=1500),
-                                 mock.Mock())
-        self.handler = netlink_monitor.VrfHandler(self._evpn_fsm)
+        self.l3_manager = mock.Mock(spec=l3.L3EvpnManager)
+        self.handler = netlink_monitor.VrfHandler(self.l3_manager)
 
     def test_handle_newlink_evpn_vrf(self):
         vrf = 'vr0a1b2c3d-ffff'
         msg = _make_vrf_msg(vrf)
         self.handler.handle_newlink(msg)
         self.assertIn(vrf, self.handler._known_vrfs)
+        self.l3_manager.vrf_created.assert_called_once_with(vrf)
 
     def test_handle_newlink_deduplicates(self):
         vrf = 'vr0a1b2c3d-ffff'
@@ -153,32 +149,29 @@ class TestVrfHandler(base.BaseTestCase):
         self.handler.handle_newlink(msg)
         self.handler.handle_newlink(msg)
         self.assertEqual({vrf}, self.handler._known_vrfs)
+        self.l3_manager.vrf_created.assert_called_once_with(vrf)
 
     def test_handle_dellink_evpn_vrf(self):
         vrf = 'vr0a1b2c3d-ffff'
         self.handler._known_vrfs.add(vrf)
-        evpn = fsm.EVPNInstance(vrf)
-        evpn.state = fsm.EVPNState.WAITING_FOR_PORT_BINDING
-        self._evpn_fsm.instances[vrf] = evpn
         msg = _make_vrf_msg(vrf)
         self.handler.handle_dellink(msg)
         self.assertNotIn(vrf, self.handler._known_vrfs)
-        self.assertNotIn(vrf, self._evpn_fsm.instances)
+        self.l3_manager.vrf_deleted.assert_called_once_with(vrf)
 
     def test_handle_dellink_unknown_vrf(self):
         vrf = 'vr0a1b2c3d-ffff'
         self.handler._known_vrfs.add(vrf)
-        evpn = fsm.EVPNInstance(vrf)
-        evpn.state = fsm.EVPNState.WAITING_FOR_PORT_BINDING
-        self._evpn_fsm.instances[vrf] = evpn
         msg = _make_vrf_msg('vr0a1b2c3d-eeee')
         self.handler.handle_dellink(msg)
         self.assertEqual({vrf}, self.handler._known_vrfs)
+        self.l3_manager.vrf_deleted.assert_not_called()
 
     def test_ignores_non_vrf_kind(self):
         msg = _make_vrf_msg('vr0a1b2c3d-ffff', kind='bridge')
         self.handler.handle_newlink(msg)
         self.assertEqual(set(), self.handler._known_vrfs)
+        self.l3_manager.vrf_created.assert_not_called()
 
     def test_ignores_non_evpn_vrf_prefix(self):
         msg = _make_vrf_msg('myvrf-10')
@@ -233,6 +226,18 @@ class TestVrfHandler(base.BaseTestCase):
         self.handler.handle_newlink(_make_vrf_msg(vrf3))
         self.handler.replay_end()
         self.assertEqual({vrf1, vrf3}, self.handler._known_vrfs)
+        # The VRF missing from the replay is treated as deleted.
+        self.l3_manager.vrf_deleted.assert_called_once_with(vrf2)
+
+    def test_replay_without_stale_vrfs(self):
+        vrf = 'vr0a1b2c3d-dddd'
+        self.handler._known_vrfs = {vrf}
+        self.handler.replay_start()
+        self.handler.handle_newlink(_make_vrf_msg(vrf))
+        self.handler.replay_end()
+        self.assertEqual({vrf}, self.handler._known_vrfs)
+        self.l3_manager.vrf_created.assert_not_called()
+        self.l3_manager.vrf_deleted.assert_not_called()
 
     def test_replay_adds_new_vrfs(self):
         vrf1, vrf2 = 'vr0a1b2c3d-dddd', 'vr0a1b2c3d-eeee'
@@ -242,3 +247,5 @@ class TestVrfHandler(base.BaseTestCase):
         self.handler.handle_newlink(_make_vrf_msg(vrf2))
         self.handler.replay_end()
         self.assertEqual({vrf1, vrf2}, self.handler._known_vrfs)
+        # Only the VRF not known before the replay is reported as created.
+        self.l3_manager.vrf_created.assert_called_once_with(vrf2)

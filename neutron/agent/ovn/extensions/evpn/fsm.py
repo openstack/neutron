@@ -54,10 +54,11 @@ class EVPNInstance:
 class EvpnFSM:
     """Finite State Machine for EVPN instances.
 
-    Manages one EVPNInstance per VRF.  Event sources
-    (PortBindingLrpEvpnEvent, VrfHandler) call the public
-    methods; the FSM drives state transitions and triggers
-    provisioning actions via a centralized EvpnExecutor.
+    Manages one EVPNInstance per VRF.  L3EvpnManager calls
+    advance() on behalf of the event sources (Port_Binding
+    events and VrfHandler); the FSM drives state transitions
+    and triggers provisioning actions via a centralized
+    EvpnExecutor.
     """
 
     # Transitions in the FSM

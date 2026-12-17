@@ -29,6 +29,7 @@ from neutron.agent.ovn.extensions import evpn
 from neutron.agent.ovn.extensions.evpn import constants as evpn_const
 from neutron.agent.ovn.extensions.evpn import executor as evpn_executor
 from neutron.agent.ovn.extensions.evpn import fsm
+from neutron.agent.ovn.extensions.evpn import l3
 from neutron.agent.ovn.extensions.evpn import netlink_monitor
 from neutron.agent.ovn.extensions.evpn import svd
 from neutron.agent.ovn.extensions.evpn import utils as evpn_utils
@@ -62,7 +63,7 @@ class TestVrfHandlerLifecycle(functional_base.BaseSudoTestCase):
                     pass
 
     def test_vrf_handler_lifecycle(self):
-        vrf_handler = netlink_monitor.VrfHandler(fsm.EvpnFSM())
+        vrf_handler = netlink_monitor.VrfHandler(l3.L3EvpnManager())
 
         dispatcher = nl_dispatcher.NetlinkDispatcher(rtnl.RTMGRP_LINK)
         dispatcher.register_handler(

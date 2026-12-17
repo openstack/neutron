@@ -147,7 +147,7 @@ class BaseEvpnEventsTestCase(base.TestOVNFunctionalBase):
                         self.chassis_name)
         self.ovn_agent = self._start_evpn_agent()
         evpn_extension = self.ovn_agent[EVPN_EXT]
-        self.fsm = evpn_extension._evpn_fsm
+        self.fsm = evpn_extension._l3._fsm
         self.fsm_advance = mock.patch.object(
             self.fsm, 'advance', wraps=self.fsm.advance).start()
 

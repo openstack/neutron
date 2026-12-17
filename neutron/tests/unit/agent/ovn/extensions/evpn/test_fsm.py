@@ -17,7 +17,6 @@ import threading
 from unittest import mock
 
 from neutron.agent.ovn.extensions.evpn import fsm
-from neutron.agent.ovn.extensions.evpn import netlink_monitor
 from neutron.tests import base
 
 
@@ -202,46 +201,6 @@ class TestEvpnFSM(base.BaseTestCase):
         self.assertEqual(2, evpn.vid)
         self.assertEqual(2, self.mock_executor.provision.call_count)
         self.mock_executor.deprovision.assert_called_once_with(evpn)
-
-    def test_replay_end_deletes_stale_fsm_instance(self):
-        vrf1, vrf2 = 'vr0a1b2c3d-eee', 'vr1a2b3c3d-fff'
-        evpn = fsm.EVPNInstance(vrf1)
-        evpn.state = fsm.EVPNState.WAITING_FOR_PORT_BINDING
-        self.evpn_fsm.instances[vrf1] = evpn
-        handler = netlink_monitor.VrfHandler(self.evpn_fsm)
-        handler._known_vrfs = {vrf1, vrf2}
-        handler._replay_vrfs = {vrf2}
-        handler.replay_end()
-        self.assertNotIn(vrf1, self.evpn_fsm.instances)
-        self.assertEqual({vrf2}, handler._known_vrfs)
-
-    def test_replay_end_transitions_advertising_to_waiting(self):
-        vrf = 'vr0a1b2c3d-fff'
-        evpn = fsm.EVPNInstance(vrf)
-        evpn.mac = 'aa:bb:cc:dd:ee:ff'
-        evpn.vni = 10
-        evpn.vid = 1
-        evpn.state = fsm.EVPNState.ADVERTISING
-        self.evpn_fsm.instances[vrf] = evpn
-        handler = netlink_monitor.VrfHandler(self.evpn_fsm)
-        handler._known_vrfs = {vrf}
-        handler._replay_vrfs = set()
-        handler.replay_end()
-        self.assertEqual(fsm.EVPNState.WAITING_FOR_VRF, evpn.state)
-        self.assertIn(vrf, self.evpn_fsm.instances)
-        self.mock_executor.deprovision.assert_called_once_with(evpn)
-
-    def test_replay_end_no_stale_vrfs(self):
-        vrf = 'vr0a1b2c3d-fff'
-        evpn = fsm.EVPNInstance(vrf)
-        evpn.state = fsm.EVPNState.WAITING_FOR_PORT_BINDING
-        self.evpn_fsm.instances[vrf] = evpn
-        handler = netlink_monitor.VrfHandler(self.evpn_fsm)
-        handler._known_vrfs = {vrf}
-        handler._replay_vrfs = {vrf}
-        handler.replay_end()
-        self.assertIn(vrf, self.evpn_fsm.instances)
-        self.assertEqual({vrf}, handler._known_vrfs)
 
     def test_executor_not_called_before_advertising(self):
         vrf = 'vr0a1b2c3d-fff'

@@ -19,17 +19,13 @@ import socket
 from neutron_lib.utils import net as net_lib
 from oslo_config import cfg
 from oslo_log import log
-from pyroute2.netlink import rtnl
 
 from neutron._i18n import _
-from neutron.agent.linux import nl_constants as nl_const
-from neutron.agent.linux import nl_dispatcher
 from neutron.agent.linux import svd as linux_svd
 from neutron.agent.ovn.extensions.evpn import constants as evpn_const
 from neutron.agent.ovn.extensions.evpn import events as evpn_events
 from neutron.agent.ovn.extensions.evpn import frr as evpn_frr
-from neutron.agent.ovn.extensions.evpn import fsm
-from neutron.agent.ovn.extensions.evpn import netlink_monitor
+from neutron.agent.ovn.extensions.evpn import l3
 from neutron.agent.ovn.extensions.evpn import svd
 from neutron.agent.ovn.extensions import extension_manager as ovn_ext_mgr
 from neutron.privileged.agent.linux import svd as privileged_svd
@@ -48,8 +44,7 @@ class EvpnConfig:
 class EVPNAgentExtension(ovn_ext_mgr.OVNAgentExtension):
     def __init__(self):
         super().__init__()
-        self._evpn_fsm = fsm.EvpnFSM()
-        self.nl_dispatcher = None
+        self._l3 = l3.L3EvpnManager()
 
     @staticmethod
     def _get_free_udp_port():
@@ -100,19 +95,7 @@ class EVPNAgentExtension(ovn_ext_mgr.OVNAgentExtension):
         driver = evpn_frr.EvpnFrrVtyshDriver(
             peer_interface=CONF.ovn_evpn.bgp_local_interface,
             bgp_router_id=self.cfg.local_ip)
-        self._evpn_fsm.setup(self.svd, self.cfg, driver)
-        vrf_handler = netlink_monitor.VrfHandler(self._evpn_fsm)
-        self.nl_dispatcher = nl_dispatcher.NetlinkDispatcher(
-            rtnl.RTMGRP_LINK)
-        self.nl_dispatcher.register_handler(
-            nl_const.RTM_NEWLINK, vrf_handler.handle_newlink)
-        self.nl_dispatcher.register_handler(
-            nl_const.RTM_DELLINK, vrf_handler.handle_dellink)
-        self.nl_dispatcher.register_replay_callbacks(
-            on_start=vrf_handler.replay_start,
-            on_end=vrf_handler.replay_end)
-        self.nl_dispatcher.start()
-        LOG.info("NetlinkDispatcher started as part of EVPN extension")
+        self._l3.setup(self.svd, self.cfg, driver)
         super().start()
 
     @property
@@ -137,9 +120,8 @@ class EVPNAgentExtension(ovn_ext_mgr.OVNAgentExtension):
 
     @property
     def sb_idl_events(self):
+        chassis = self.agent_api.chassis
         return [
-            evpn_events.PortBindingLrpEvpnCreateEvent(self._evpn_fsm,
-                                                      self.agent_api.chassis),
-            evpn_events.PortBindingLrpEvpnDeleteEvent(self._evpn_fsm,
-                                                      self.agent_api.chassis),
+            evpn_events.PortBindingLrpEvpnCreateEvent(self._l3, chassis),
+            evpn_events.PortBindingLrpEvpnDeleteEvent(self._l3, chassis),
         ]
