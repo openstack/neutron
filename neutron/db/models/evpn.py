@@ -75,6 +75,47 @@ class EVPNL3Instance(model_base.BASEV2):
         return [row[0] for row in context.session.query(cls.router_id).all()]
 
 
+class EVPNL2Instance(model_base.BASEV2):
+    """EVPN L2 instance linking a network to its own VNI/VLAN mapping.
+
+    RESTRICT on network_id requires releasing the allocation before network
+    deletion. CASCADE on mapping_id removes the instance when its allocation
+    mapping is deleted. Callers must allocate a fresh mapping in the same VNI
+    scope as L3 instances: mapping uniqueness here does not prevent sharing
+    a mapping with an L3 instance.
+    """
+
+    __tablename__ = 'evpn_l2_instances'
+
+    network_id = sa.Column(
+        sa.String(36),
+        sa.ForeignKey('networks.id', ondelete='RESTRICT'),
+        primary_key=True)
+    mapping_id = sa.Column(
+        sa.String(36),
+        sa.ForeignKey('vni_vlan_mapping.id', ondelete='CASCADE'),
+        unique=True,
+        nullable=False)
+
+    network = orm.relationship(
+        'Network',
+        load_on_pending=True,
+        viewonly=True,
+        backref=orm.backref(
+            'evpn_instance',
+            lazy='selectin',
+            uselist=False,
+            viewonly=True))
+
+    mapping = orm.relationship(
+        alloc_models.VNIVLANMapping,
+        lazy='joined',
+        viewonly=True,
+        backref=orm.backref('l2_instance', uselist=False, viewonly=True))
+
+    revises_on_change = ('network',)
+
+
 class EVPNNetwork(model_base.BASEV2):
     """Links a network to an EVPN L3 instance (router).
 
