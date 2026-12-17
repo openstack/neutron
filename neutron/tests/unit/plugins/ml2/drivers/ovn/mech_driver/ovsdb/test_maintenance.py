@@ -1387,6 +1387,62 @@ class TestDBInconsistenciesPeriodics(testlib_api.SqlTestCaseLight,
             utils.ovn_name('seg-orphan'))
         self.fake_ovn_client.delete_provnet_port.assert_not_called()
 
+    def _hcg(self, name, chassis_priorities):
+        ha_chassis = []
+        for chassis_name, priority in chassis_priorities:
+            hc = mock.Mock()
+            hc.chassis_name = chassis_name
+            hc.priority = priority
+            ha_chassis.append(hc)
+        hcg = mock.Mock()
+        hcg.name = name
+        hcg.ha_chassis = ha_chassis
+        return hcg
+
+    def test_update_ha_chassis_group_priorities_legacy(self):
+        highest = constants.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        # Unsorted legacy priorities, including a demoted chassis at 0.
+        hcg = self._hcg('neutron-router-1', [
+            ('ch-b', 2), ('ch-a', 5), ('ch-c', 0), ('ch-d', 3)])
+        nb_idl = self.fake_ovn_client._nb_idl
+        nb_idl.db_list_rows.return_value.execute.return_value = [hcg]
+
+        self.assertRaises(
+            periodics.NeverAgain,
+            self.periodic.update_ha_chassis_group_priorities)
+
+        # Current order is kept: 5, 3, 2. Priority 0 is left in place.
+        nb_idl.ha_chassis_group_add_chassis.assert_has_calls([
+            mock.call('neutron-router-1', 'ch-a', priority=highest),
+            mock.call('neutron-router-1', 'ch-d', priority=highest - 1),
+            mock.call('neutron-router-1', 'ch-b', priority=highest - 2),
+        ])
+        updated = {
+            call.args[1] for call in
+            nb_idl.ha_chassis_group_add_chassis.call_args_list}
+        self.assertNotIn('ch-c', updated)
+
+    def test_update_ha_chassis_group_priorities_skips_unchanged(self):
+        highest = constants.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        hcgs = [
+            self._hcg('neutron-already', [
+                ('ch-a', highest), ('ch-b', highest - 1)]),
+            self._hcg('neutron-custom', [('ch-a', 100), ('ch-b', 50)]),
+            self._hcg('evpn-hcg-router', [('ch-a', 3), ('ch-b', 2)]),
+            self._hcg('bgp-hcg-chassis', [('ch-a', 3)]),
+            self._hcg('neutron-demoted', [('ch-a', 0)]),
+            self._hcg('', [('ch-a', 1)]),
+        ]
+        nb_idl = self.fake_ovn_client._nb_idl
+        nb_idl.db_list_rows.return_value.execute.return_value = hcgs
+
+        self.assertRaises(
+            periodics.NeverAgain,
+            self.periodic.update_ha_chassis_group_priorities)
+
+        nb_idl.ha_chassis_group_add_chassis.assert_not_called()
+        nb_idl.transaction.assert_not_called()
+
     @mock.patch.object(maintenance.DBInconsistenciesPeriodics,
                        '_fix_create_update_segment')
     @mock.patch.object(ovn_revision_numbers_db, 'get_inconsistent_resources')

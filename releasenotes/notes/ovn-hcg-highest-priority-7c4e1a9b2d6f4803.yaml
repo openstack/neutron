@@ -1,0 +1,30 @@
+---
+upgrade:
+  - |
+    OVN router gateway ``HA_Chassis_Group`` priorities now start at
+    32767 (``HA_CHASSIS_GROUP_HIGHEST_PRIORITY``) and decrease for each
+    backup chassis, instead of starting at 5 (``MAX_GW_CHASSIS``). The
+    chassis order within a group is unchanged.
+  - |
+    The OVN L3 scheduler counts only the 32767 ladder. Groups that still
+    use the previous 5..1 priorities, either created by an older Neutron
+    server or left behind by a server that has not been upgraded yet
+    during a rolling upgrade, are not counted until the
+    ``update_ha_chassis_group_priorities`` maintenance task renumbers
+    them. Chassis order is preserved, so the active gateway chassis does
+    not change.
+  - |
+    ``update_ha_chassis_group_priorities`` only rewrites groups whose
+    name starts with ``neutron-``, that is, router gateway groups.
+    ``evpn-hcg-`` groups are left untouched even though
+    ``get_chassis_priority()`` is shared: an existing EVPN group keeps
+    its priorities, while a newly created one starts at 32767. Order
+    inside each group is preserved either way.
+  - |
+    A gateway chassis added with the ``add_router_to_l3_agent`` API
+    without an explicit priority is now placed below the current lowest
+    priority of the group, starting at 32767 when the group is empty. If
+    every priority currently in the group is 5 or lower, the maintenance
+    task renumbers the group from 32767 downward, keeping the relative
+    order. The values returned by ``list_l3_agents_hosting_router``
+    follow the renumbering, so order is unchanged but the numbers are.

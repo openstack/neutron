@@ -18,13 +18,15 @@ from unittest import mock
 from neutron.tests import base
 
 from neutron.common.ovn import constants as ovn_const
+from neutron.common.ovn import utils
 from neutron.scheduler import l3_ovn_scheduler
 
 
 class FakeOVNGatewaySchedulerNbOvnIdl:
     def __init__(self, chassis_gateway_mapping, gateway):
+        self.chassis_bindings = chassis_gateway_mapping['Chassis_Bindings']
         self.get_all_chassis_gateway_bindings = mock.Mock(
-            return_value=chassis_gateway_mapping['Chassis_Bindings'])
+            return_value=self.chassis_bindings)
         self.get_gateway_chassis_binding = mock.Mock(
             return_value=chassis_gateway_mapping['Gateways'].get(gateway,
                                                                  None))
@@ -32,9 +34,45 @@ class FakeOVNGatewaySchedulerNbOvnIdl:
             return_value=None)
 
 
+class FakeOVNGatewaySchedulerFilteringNbOvnIdl(
+        FakeOVNGatewaySchedulerNbOvnIdl):
+    """Same as the parent but honouring the ``priorities`` filter.
+
+    ``OVNGatewayLeastLoadedScheduler`` only counts the bindings that sit
+    on the priorities it asked for, so a fake returning everything would
+    hide a wrong priority range. Like ``get_all_chassis_gateway_bindings()``
+    it only returns entries for the candidate chassis it was given.
+    """
+
+    def __init__(self, chassis_gateway_mapping, gateway):
+        super().__init__(chassis_gateway_mapping, gateway)
+        self.get_all_chassis_gateway_bindings = mock.Mock(
+            side_effect=self._get_all_chassis_gateway_bindings)
+
+    def _get_all_chassis_gateway_bindings(self, chassis_candidate_list=None,
+                                          priorities=None):
+        bindings = {}
+        for chassis in chassis_candidate_list or []:
+            bindings[chassis] = [
+                (lrp, prio)
+                for lrp, prio in self.chassis_bindings.get(chassis, [])
+                if priorities is None or prio in priorities]
+        return bindings
+
+
 class FakeOVNGatewaySchedulerSbOvnIdl:
     def __init__(self, chassis_and_azs):
         self.get_chassis_and_azs = mock.Mock(return_value=chassis_and_azs)
+
+
+def chassis_to_fill(existing_chassis, candidates):
+    """Number of chassis appended to an HA_Chassis_Group.
+
+    Mirrors the ``chassis_count`` calculation in
+    ``OVNGatewayScheduler._schedule_gateway()``.
+    """
+    return min(ovn_const.MAX_GW_CHASSIS - len(existing_chassis),
+               len(set(candidates) - set(existing_chassis)))
 
 
 class TestOVNGatewayScheduler(base.BaseTestCase):
@@ -100,11 +138,11 @@ class TestOVNGatewayScheduler(base.BaseTestCase):
             details.setdefault('Chassis_Bindings', {})
             for chassis in details['Chassis']:
                 details['Chassis_Bindings'].setdefault(chassis, [])
+            highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
             for gw, chassis_list in details['Gateways'].items():
                 chassis_list = chassis_list or []
-                max_prio = len(chassis_list)
                 for idx, chassis in enumerate(chassis_list):
-                    prio = max_prio - idx
+                    prio = highest - idx
                     if chassis in details['Chassis_Bindings']:
                         details['Chassis_Bindings'][chassis].append((gw, prio))
 
@@ -115,6 +153,19 @@ class TestOVNGatewayScheduler(base.BaseTestCase):
         sb_idl = FakeOVNGatewaySchedulerSbOvnIdl(chassis_and_azs)
         return self.l3_scheduler.select(nb_idl, sb_idl, gateway_name,
                                         candidates=candidates)
+
+    def select_with_existing_chassis(self, chassis_bindings, gateway_name,
+                                     candidates, existing_chassis):
+        """Schedule keeping ``existing_chassis`` and return the nb_idl."""
+        mapping = {'Chassis': candidates, 'Gateways': {},
+                   'Chassis_Bindings': chassis_bindings}
+        nb_idl = FakeOVNGatewaySchedulerFilteringNbOvnIdl(
+            mapping, gateway_name)
+        sb_idl = FakeOVNGatewaySchedulerSbOvnIdl({})
+        chassis = self.l3_scheduler.select(
+            nb_idl, sb_idl, gateway_name, candidates=candidates,
+            existing_chassis=existing_chassis)
+        return chassis, nb_idl
 
     def filter_existing_chassis(self, *args, **kwargs):
         return self.l3_scheduler.filter_existing_chassis(
@@ -325,6 +376,111 @@ class OVNGatewayLeastLoadedScheduler(TestOVNGatewayScheduler):
         chassis = self.select(mapping, gateway_name, chassis_and_azs,
                               candidates=mapping['Chassis'])
         self.assertEqual(ovn_const.MAX_GW_CHASSIS, len(chassis))
+
+    def test_least_loaded_queries_highest_priorities(self):
+        mapping = self.fake_chassis_gateway_mappings['Multiple2']
+        nb_idl = FakeOVNGatewaySchedulerNbOvnIdl(
+            mapping, self.new_gateway_name)
+        sb_idl = FakeOVNGatewaySchedulerSbOvnIdl({})
+        self.l3_scheduler.select(
+            nb_idl, sb_idl, self.new_gateway_name,
+            candidates=mapping['Chassis'])
+        queried = nb_idl.get_all_chassis_gateway_bindings.call_args.kwargs[
+            'priorities']
+        highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        self.assertCountEqual(
+            [highest, highest - 1, highest - 2], queried)
+
+    def test_least_loaded_ignores_legacy_priorities(self):
+        highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        # hv1 only hosts the previous 5..1 priorities. Those are not
+        # counted, so hv1 is the least loaded chassis.
+        mapping = {
+            'Chassis': ['hv1', 'hv2', 'hv3', 'hv4', 'hv5'],
+            'Gateways': {},
+            'Chassis_Bindings': {
+                'hv1': [('g1', 5), ('g2', 4), ('g3', 3)],
+                'hv2': [('g4', highest)],
+                'hv3': [('g5', highest)],
+                'hv4': [('g6', highest)],
+                'hv5': [('g7', highest)],
+            },
+        }
+        chassis = self.select(mapping, self.new_gateway_name, {},
+                              candidates=mapping['Chassis'])
+        self.assertEqual('hv1', chassis[0])
+
+    def test_least_loaded_shifts_priorities_with_existing_chassis(self):
+        """The new chassis are appended below the existing ones.
+
+        ``_schedule_gateway()`` keeps ``existing_chassis`` at the top of
+        the ``HA_Chassis_Group`` and appends the selected ones below, so
+        the priority of the first selected chassis is not
+        ``HA_CHASSIS_GROUP_HIGHEST_PRIORITY`` but that value minus the
+        number of existing chassis. The scheduler must count the load on
+        the priorities the new chassis are going to get, not on the ones
+        held by the existing chassis.
+        """
+        highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        existing_chassis = ['hv1', 'hv2']
+        candidates = ['hv1', 'hv2', 'hv3', 'hv4']
+
+        chassis, nb_idl = self.select_with_existing_chassis(
+            {}, self.new_gateway_name, candidates, existing_chassis)
+
+        self.assertEqual(existing_chassis, chassis[:len(existing_chassis)])
+        queried = nb_idl.get_all_chassis_gateway_bindings.call_args.kwargs[
+            'priorities']
+        expected = [highest - len(existing_chassis) - idx
+                    for idx in range(chassis_to_fill(existing_chassis,
+                                                     candidates))]
+        self.assertCountEqual(expected, queried)
+
+    def test_least_loaded_ignores_existing_chassis_load(self):
+        """The load of the existing chassis must not be counted.
+
+        hv3 is the primary chassis of many routers while hv4 is the third
+        chassis of many of them. The two new chassis are appended at the
+        third and fourth position, so hv4 is the loaded one and hv3 must
+        be selected first.
+        """
+        highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        existing_chassis = ['hv1', 'hv2']
+        candidates = ['hv1', 'hv2', 'hv3', 'hv4']
+        chassis_bindings = {
+            'hv3': [('lrp-g%d' % idx, highest) for idx in range(5)],
+            'hv4': [('lrp-h%d' % idx, highest - len(existing_chassis))
+                    for idx in range(5)],
+        }
+
+        chassis, _nb_idl = self.select_with_existing_chassis(
+            chassis_bindings, self.new_gateway_name, candidates,
+            existing_chassis)
+
+        selected = chassis[len(existing_chassis):]
+        self.assertEqual(2, len(selected))
+        self.assertEqual('hv3', selected[0])
+        self.assertEqual('hv4', selected[1])
+
+    def test_least_loaded_existing_chassis_order_preserved(self):
+        """Adding a chassis must not reorder what is already scheduled."""
+        highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        existing_chassis = ['hv1', 'hv2', 'hv3']
+        candidates = existing_chassis + ['hv4', 'hv5']
+        chassis_bindings = {
+            chassis: [('lrp-g%d' % idx, highest - prio)
+                      for idx in range(3)]
+            for prio, chassis in enumerate(existing_chassis)}
+
+        chassis, _nb_idl = self.select_with_existing_chassis(
+            chassis_bindings, self.new_gateway_name, candidates,
+            existing_chassis)
+
+        self.assertEqual(existing_chassis,
+                         chassis[:len(existing_chassis)])
+        priorities = utils.get_chassis_priority(chassis)
+        for idx, chassis_name in enumerate(chassis):
+            self.assertEqual(highest - idx, priorities[chassis_name])
 
 
 class OVNGatewayLeastLoadedSchedulerWithAZ(OVNGatewayLeastLoadedScheduler):

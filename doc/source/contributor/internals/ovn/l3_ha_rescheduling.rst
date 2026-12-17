@@ -92,7 +92,7 @@ Following scenarios are possible which have been considered in the design:
     - System has only one chassis C1 and all router gateway ports are scheduled
       on it. We add a new chassis C2.
     - Behavior: All the routers scheduled on C1 will also be scheduled on C2
-      with priority 1.
+      at a lower priority than C1.
 * Case #2:
     - System has 2 chassis C1 and C2 during installation. C1 goes down.
     - Behavior: In this case, all routers would be rescheduled to C2.

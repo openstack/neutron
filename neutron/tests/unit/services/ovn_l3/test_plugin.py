@@ -2859,6 +2859,62 @@ class BaseTestOVNL3RouterPluginMixin:
 
         self.assertEqual({}, result)
 
+    def _add_router_with_chassis_priorities(self, chassis_priorities):
+        router_id = 'fake-router-id'
+        self.l3_inst._nb_ovn.get_lrouter_gw_ports.return_value = []
+        with mock.patch.object(
+                self.l3_inst, 'get_router',
+                return_value={'availability_zone_hints': []}), \
+                mock.patch.object(
+                    self.l3_inst, '_get_l3_agent_chassis_name',
+                    return_value='chassis-new'), \
+                mock.patch.object(
+                    self.l3_inst, '_get_ha_chassis_priority_for_router',
+                    return_value=chassis_priorities):
+            self.l3_inst.add_router_to_l3_agent(
+                self.admin_context, 'agent-id', router_id)
+        return router_id
+
+    def test_add_router_to_l3_agent_default_highest_priority(self):
+        router_id = self._add_router_with_chassis_priorities({})
+        self.l3_inst._nb_ovn.ha_chassis_group_add_chassis.\
+            assert_called_once_with(
+                utils.ovn_name(router_id), 'chassis-new',
+                priority=ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY)
+
+    def test_add_router_to_l3_agent_default_below_existing(self):
+        high = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        router_id = self._add_router_with_chassis_priorities(
+            {'chassis-1': high, 'chassis-2': high - 1})
+        self.l3_inst._nb_ovn.ha_chassis_group_add_chassis.\
+            assert_called_once_with(
+                utils.ovn_name(router_id), 'chassis-new', priority=high - 2)
+
+    def test_add_router_to_l3_agent_default_below_legacy_priority(self):
+        # A pre-upgrade group stays in order: the new chassis is placed
+        # under the current lowest priority and does not preempt it.
+        router_id = self._add_router_with_chassis_priorities(
+            {'chassis-1': 5, 'chassis-2': 4})
+        self.l3_inst._nb_ovn.ha_chassis_group_add_chassis.\
+            assert_called_once_with(
+                utils.ovn_name(router_id), 'chassis-new', priority=3)
+
+    def test_add_router_to_l3_agent_default_priority_exhausted(self):
+        self.l3_inst._nb_ovn.get_lrouter_gw_ports.return_value = []
+        with mock.patch.object(
+                self.l3_inst, 'get_router',
+                return_value={'availability_zone_hints': []}), \
+                mock.patch.object(
+                    self.l3_inst, '_get_l3_agent_chassis_name',
+                    return_value='chassis-new'), \
+                mock.patch.object(
+                    self.l3_inst, '_get_ha_chassis_priority_for_router',
+                    return_value={'chassis-1': 0}):
+            self.assertRaises(
+                l3agentscheduler.InvalidHAChassisPriority,
+                self.l3_inst.add_router_to_l3_agent,
+                self.admin_context, 'agent-id', 'fake-router-id')
+
     @staticmethod
     def _fake_gw_agent(chassis_name, host=None):
         return {'id': utils.get_controller_agent_id(chassis_name),

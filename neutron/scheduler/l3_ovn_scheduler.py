@@ -76,12 +76,20 @@ class OVNGatewayScheduler(metaclass=abc.ABCMeta):
             ovn_const.MAX_GW_CHASSIS - len(existing_chassis),
             len(candidates)
         )
+        # The caller keeps ``existing_chassis`` at the top of the group and
+        # appends the selected chassis below them, so the priority of each
+        # new chassis is its position in the resulting group. Pass that
+        # range down instead of the position offset, otherwise the
+        # scheduler counts the load of the existing chassis.
+        priority_max = (ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY -
+                        len(existing_chassis))
+        priority_min = priority_max - chassis_count + 1
         # The actual binding of the gateway to a chassis via the options
         # column or gateway_chassis column in the OVN_Northbound is done
         # by the caller
         chassis = self._select_gateway_chassis(
-            nb_idl, sb_idl, candidates, 1, chassis_count, target_lrouter,
-            gateway_name=gateway_name)[:chassis_count]
+            nb_idl, sb_idl, candidates, priority_min, priority_max,
+            target_lrouter, gateway_name=gateway_name)[:chassis_count]
         # priority of existing chassis is higher than candidates
         chassis = existing_chassis + chassis
 
@@ -168,6 +176,11 @@ class OVNGatewayLeastLoadedScheduler(OVNGatewayScheduler):
         """Returns a list of chassis from candidates ordered by priority
         (highest first). Each chassis in every priority will be selected, as it
         is the least loaded for that specific priority.
+
+        ``priority_max``..``priority_min`` are the absolute
+        ``HA_Chassis_Group`` priorities of the chassis to schedule. They
+        already account for the chassis kept from the previous
+        scheduling, which keep the highest ones.
         """
         selected_chassis = []
         priorities = list(range(priority_max, priority_min - 1, -1))

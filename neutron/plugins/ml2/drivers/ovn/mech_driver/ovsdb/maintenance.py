@@ -1976,6 +1976,67 @@ class DBInconsistenciesPeriodics(SchemaAwarePeriodicsBase):
 
         raise periodics.NeverAgain()
 
+    # TODO(ralonsoh): to remove in I+4=M (2029.1) cycle (2nd next SLURP
+    # release)
+    @has_lock_periodic(
+        periodic_run_limit=ovn_const.MAINTENANCE_TASK_RETRY_LIMIT,
+        spacing=ovn_const.MAINTENANCE_ONE_RUN_TASK_SPACING,
+        run_immediately=True)
+    @log_maintenance_task(
+        start_message='Move legacy Neutron HA_Chassis_Group priorities '
+                      'to the highest priority.')
+    def update_ha_chassis_group_priorities(self):
+        """Rewrite legacy Neutron HA_Chassis_Group priorities.
+
+        Router gateway groups created before priorities moved to
+        ``HA_CHASSIS_GROUP_HIGHEST_PRIORITY`` use values in
+        ``MAX_GW_CHASSIS``..1. Reassign those chassis from the highest
+        priority downward, keeping the current order so the active
+        chassis does not change. A chassis left at priority 0 stays
+        there. Groups that already use a higher priority, and EVPN or
+        BGP groups, are left unchanged.
+        """
+        highest = ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+        low = ovn_const.HA_CHASSIS_GROUP_LOWEST_PRIORITY
+        updates = []
+        hcgs = self._nb_idl.db_list_rows(
+            'HA_Chassis_Group').execute(check_error=True)
+        for hcg in hcgs:
+            name = getattr(hcg, 'name', '') or ''
+            if not name.startswith(ovn_const.OVN_NAME_PREFIX):
+                continue
+
+            positive = [hc for hc in getattr(hcg, 'ha_chassis', [])
+                        if hc.priority > low]
+            if not positive:
+                continue
+            max_priority = max(hc.priority for hc in positive)
+            if max_priority > ovn_const.MAX_GW_CHASSIS:
+                continue
+
+            # Highest current priority stays the active chassis.
+            ordered = sorted(positive, key=lambda hc: hc.priority,
+                             reverse=True)
+            for index, hc in enumerate(ordered):
+                new_priority = highest - index
+                if hc.priority == new_priority:
+                    continue
+                updates.append((name, hc.chassis_name, new_priority))
+
+        if not updates:
+            LOG.debug('No HA_Chassis_Group registers updated')
+            raise periodics.NeverAgain()
+
+        with self._nb_idl.transaction(check_error=True) as txn:
+            for name, chassis_name, priority in updates:
+                txn.add(self._nb_idl.ha_chassis_group_add_chassis(
+                    name, chassis_name, priority=priority))
+
+        LOG.info('Updated HA_Chassis priorities in %d Neutron '
+                 'HA_Chassis_Group register(s)',
+                 len({name for name, _chassis, _priority in updates}))
+        raise periodics.NeverAgain()
+
 
 class HashRingHealthCheckPeriodics:
 

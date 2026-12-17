@@ -636,10 +636,12 @@ class OVNL3RouterPlugin(service_base.ServicePluginBase,
                 raise l3agentscheduler.InvalidL3Agent(id=agent_id)
 
         if ha_chassis_priority is None:
-            # By default, if no chassis is assigned to the router, the default
-            # priority to be set will be ``MAX_GW_CHASSIS`` (=5).
-            ha_chassis_priority = min(chassis_priorities.values(),
-                                      default=ovn_const.MAX_GW_CHASSIS + 1) - 1
+            # The first chassis is the highest priority. Further chassis
+            # are placed below the current lowest priority so they do not
+            # preempt the active gateway.
+            ha_chassis_priority = min(
+                chassis_priorities.values(),
+                default=ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY + 1) - 1
             if (ha_chassis_priority <
                     ovn_const.HA_CHASSIS_GROUP_LOWEST_PRIORITY):
                 raise l3agentscheduler.InvalidHAChassisPriority()

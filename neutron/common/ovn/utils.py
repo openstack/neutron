@@ -1033,9 +1033,12 @@ def get_chassis_priority(chassis_list):
 
     The chassis list is ordered according to the priority: the first one is the
     highest priority chassis, the last one is the lowest priority chassis.
+    Priorities start at ``HA_CHASSIS_GROUP_HIGHEST_PRIORITY`` and decrease
+    by one for each following chassis.
     """
-    return {chassis: prio + 1 for prio, chassis
-            in enumerate(reversed(chassis_list))}
+    highest = constants.HA_CHASSIS_GROUP_HIGHEST_PRIORITY
+    return {chassis: highest - idx
+            for idx, chassis in enumerate(chassis_list)}
 
 
 def parse_ovn_lb_port_forwarding(ovn_rtr_lb_pfs):
