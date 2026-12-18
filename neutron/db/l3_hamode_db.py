@@ -711,24 +711,34 @@ class L3_HA_NAT_db_mixin(l3_dvr_db.L3_NAT_with_dvr_db_mixin,
 
     @classmethod
     def _set_router_states(cls, context, bindings, states):
+        applied = {}
         for binding in bindings:
-            try:
-                with db_api.CONTEXT_WRITER.using(context):
-                    context.session.add(binding)
-                    binding.state = states[binding.router_id]
-            except (orm.exc.StaleDataError, orm.exc.ObjectDeletedError):
-                # Take concurrently deleted routers in to account
-                pass
+            router_id = binding.router_id
+            state = states[router_id]
+            # The binding may have been removed or changed since the lookup.
+            # Match the original row even for a repeated active report, which
+            # can still be needed to repair the router's port bindings.
+            if l3_hamode.L3HARouterAgentPortBinding.update_objects(
+                    context, {'state': state}, port_id=binding.port_id,
+                    router_id=router_id, l3_agent_id=binding.l3_agent_id,
+                    state=binding.state):
+                applied[router_id] = state
+        return applied
 
     @db_api.retry_if_session_inactive()
     def update_routers_states(self, context, states, host):
         """Receive dict of router ID to state and update them all."""
+        if not host or not states:
+            return
 
         with db_api.CONTEXT_READER.using(context):
             bindings = self.get_ha_router_port_bindings(
                 context, router_ids=states.keys(), host=host)
-        self._set_router_states(context, bindings, states)
-        self._update_router_port_bindings(context, states, host)
+        # A delayed batch can include routers no longer hosted by this
+        # agent. Only move ports for HA bindings whose state was accepted.
+        applied = self._set_router_states(context, bindings, states)
+        if constants.HA_ROUTER_STATE_ACTIVE in applied.values():
+            self._update_router_port_bindings(context, applied, host)
 
     def _update_router_port_bindings(self, context, states, host):
         admin_ctx = context.elevated()

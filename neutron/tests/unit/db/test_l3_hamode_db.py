@@ -1142,6 +1142,76 @@ class L3HAModeDbTestCase(L3HATestFramework):
             self.admin_ctx,
             filters=device_filter)
 
+    def test_update_routers_states_ignores_removed_agent_in_batch(self):
+        ctx = self.admin_ctx
+        network = self._create_network(self.core_plugin, ctx, external=True)
+        gw = {'network_id': network}
+        removed = self._create_router()['id']
+        retained = self._create_router()['id']
+        for router_id in (removed, retained):
+            self.plugin._update_router_gw_info(
+                ctx, router_id, gw, {l3_apidef.EXTERNAL_GW_INFO: gw})
+        states = {removed: 'active', retained: 'active'}
+        self.plugin.update_routers_states(ctx, states, self.agent1['host'])
+        self.plugin.remove_router_from_l3_agent(
+            ctx, self.agent2['id'], removed)
+        self.assertFalse(self.plugin.get_ha_router_port_bindings(
+            ctx, [removed], host=self.agent2['host']))
+
+        # A batch queued before the removal still contains both routers.
+        self.plugin.update_routers_states(ctx, states, self.agent2['host'])
+        for router_id, agent in ((retained, self.agent2),
+                                 (removed, self.agent1)):
+            port, = self._get_router_port_bindings(router_id)
+            self.assertEqual(agent['host'], port[portbindings.HOST_ID])
+
+    def test_update_routers_states_ignores_deleted_ha_binding(self):
+        self._check_stale_active_report(remove=True)
+
+    def test_update_routers_states_ignores_demoted_ha_binding(self):
+        self._check_stale_active_report(remove=False)
+
+    def _check_stale_active_report(self, remove):
+        ctx = self.admin_ctx
+        network = self._create_network(self.core_plugin, ctx, external=True)
+        gw = {'network_id': network}
+        router_id = self._create_router()['id']
+        self.plugin._update_router_gw_info(
+            ctx, router_id, gw, {l3_apidef.EXTERNAL_GW_INFO: gw})
+        host = self.agent1['host']
+        active = {router_id: 'active'}
+        self.plugin.update_routers_states(ctx, active, host)
+        bindings = self.plugin.get_ha_router_port_bindings(
+            ctx, [router_id], host=host)
+        self.assertEqual(1, len(bindings))
+
+        # The first agent disappears or is demoted after the lookup for
+        # a repeated active report, before the state update commits.
+        if remove:
+            self.plugin.remove_router_from_l3_agent(
+                ctx, self.agent1['id'], router_id)
+        else:
+            self.plugin.update_routers_states(
+                ctx, {router_id: 'standby'}, host)
+        self.plugin.update_routers_states(ctx, active, self.agent2['host'])
+        with mock.patch.object(self.plugin, 'get_ha_router_port_bindings',
+                               return_value=bindings):
+            self.plugin.update_routers_states(ctx, active, host)
+        port, = self._get_router_port_bindings(router_id)
+        self.assertEqual(self.agent2['host'], port[portbindings.HOST_ID])
+        current = self.plugin.get_ha_router_port_bindings(
+            ctx, [router_id], host=host)
+        self.assertEqual([] if remove else ['standby'],
+                         [b.state for b in current])
+
+    def test_update_routers_states_ignores_missing_host(self):
+        router_id = self._create_router()['id']
+        self.plugin.update_routers_states(
+            self.admin_ctx, {router_id: 'active'}, None)
+        bindings = self.plugin.get_ha_router_port_bindings(
+            self.admin_ctx, [router_id])
+        self.assertEqual(['standby', 'standby'], [b.state for b in bindings])
+
     def test_update_router_port_bindings_updates_host(self):
         ext_net = self._create_network(self.core_plugin, self.admin_ctx,
                                        external=True)
