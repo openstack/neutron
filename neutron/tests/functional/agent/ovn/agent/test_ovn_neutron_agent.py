@@ -13,6 +13,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import re
 from unittest import mock
 import uuid
 
@@ -21,6 +22,7 @@ from oslo_utils import uuidutils
 from ovsdbapp.backend.ovs_idl import event
 from ovsdbapp.backend.ovs_idl import idlutils
 
+from neutron.agent.linux import iptables_manager
 from neutron.agent.ovn.agent import ovn_neutron_agent
 from neutron.agent.ovn.agent import ovsdb as agent_ovsdb
 from neutron.agent.ovn.extensions import metadata as metadata_agent
@@ -233,3 +235,26 @@ class TestOVNNeutronAgentMetadataExtension(TestOVNNeutronAgentBase):
             self.assertNotIn(_key, external_ids)
 
         self.assertIn(ovn_const.OVN_AGENT_NEUTRON_SB_CFG_KEY, external_ids)
+
+    def _test__ensure_datapath_checksum_if_dpdk(self, datapath_type):
+        metadata_extension = self.ovn_agent[METADATA_EXTENSION]
+        regex = re.compile(r'-A POSTROUTING -p tcp -m tcp '
+                           r'-j CHECKSUM --checksum-fill')
+        namespace = self.useFixture(net_helpers.NamespaceFixture()).name
+        with mock.patch.object(
+                self.ovn_agent.ovs_idl, 'db_get') as mock_db_get:
+            mock_db_get.return_value.execute.return_value = datapath_type
+            metadata_extension._ensure_datapath_checksum(namespace)
+
+        iptables_mgr = iptables_manager.IptablesManager(
+            use_ipv6=True, nat=False, namespace=namespace)
+        for rule in iptables_mgr.get_rules_for_table('mangle'):
+            if regex.match(rule):
+                return
+        self.fail('Rule not found in "mangle" table, in namespace %s' %
+                  namespace)
+
+    def test__ensure_datapath_checksum_if_dpdk(self):
+        # TODO(haleyb): update when neutron-lib has doca constant
+        for datapath_type in (ovn_const.CHASSIS_DATAPATH_NETDEV, 'doca'):
+            self._test__ensure_datapath_checksum_if_dpdk(datapath_type)
