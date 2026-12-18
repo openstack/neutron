@@ -1242,18 +1242,3 @@ class OvsdbSbOvnIdl(sb_impl_idl.OvnSbApiIdlImpl, Backend):
                     chassis in [ch.name for ch in r.additional_chassis]]
         return [r for r in rows
                 if r.chassis and r.chassis[0].name == chassis]
-
-    def get_chassis_host_for_port(self, port_id):
-        chassis = set()
-        cmd = self.db_find_rows('Port_Binding', ('logical_port', '=', port_id))
-        for row in cmd.execute(check_error=True):
-            try:
-                chassis.add(row.chassis[0].name)
-            except IndexError:
-                # Do not short-circuit here. Proceed to additional
-                # chassis handling
-                pass
-
-            for ch in row.additional_chassis:
-                chassis.add(ch.name)
-        return chassis

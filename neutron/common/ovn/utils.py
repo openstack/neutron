@@ -1405,10 +1405,18 @@ def sync_ha_chassis_group_network(context, nb_idl, sb_idl, port_id,
     chassis_list = sb_idl.get_extport_chassis_from_cms_options()
     if chassis_list:
         group_name = ovn_extport_chassis_group_name(port_id)
-        # Check if the port is bound to a chassis and if so, ignore that
-        # chassis when building the HA Chassis Group to ensure the
-        # external port is bound to a different chassis than the VM
-        ignore_chassis = sb_idl.get_chassis_host_for_port(port_id)
+        # Check if the port is bound to a host and if so, ignore the
+        # chassis of that host when building the HA Chassis Group to
+        # ensure the external port is bound to a different chassis than the
+        # VM. The OVN Port_Binding chassis of an external port cannot be
+        # used: it is the chassis elected from this HA Chassis Group, never
+        # the VM host.
+        hosts = set(
+            ports_obj.PortBinding.get_values(context, 'host',
+                                             port_id=port_id,
+                                             status=const.ACTIVE)) - {''}
+        ignore_chassis = {ch.name for ch in chassis_list
+                          if ch.hostname in hosts}
         LOG.debug('HA Chassis Group %s is based on external port %s '
                   '(network %s)', group_name, port_id, network_id)
     else:

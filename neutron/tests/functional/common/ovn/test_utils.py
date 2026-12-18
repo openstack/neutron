@@ -101,7 +101,25 @@ class TestCreateNeutronPgDrop(base.TestOVNFunctionalBase):
         self.assertEqual(matches[0], acl2.match)
 
 
+@ddt.ddt
 class TestSyncHaChassisGroup(base.TestOVNFunctionalBase):
+
+    def _create_external_port(self, network_id, host=None):
+        port_data = {
+            'port': {'network_id': network_id,
+                     'project_id': self._project_id,
+                     portbindings.VNIC_TYPE: portbindings.VNIC_DIRECT}}
+        if host:
+            port_data['port'][portbindings.HOST_ID] = host
+        port_req = self.new_create_request('ports', port_data, self.fmt,
+                                           as_admin=True)
+        port_res = port_req.get_response(self.api)
+        return self.deserialize(self.fmt, port_res)['port']
+
+    def _get_ha_chassis_priorities(self, hcg_name):
+        hcg = self.nb_api.ha_chassis_group_get(hcg_name).execute(
+            check_error=True)
+        return {hc.chassis_name: hc.priority for hc in hcg.ha_chassis}
 
     def _add_fake_chassis_and_wait(self, hostnames,
                                    enable_chassis_as_gw=None,
@@ -254,6 +272,57 @@ class TestSyncHaChassisGroup(base.TestOVNFunctionalBase):
             idlutils.RowNotFound,
             self.nb_api.ha_chassis_group_get(hcg_name).execute,
             check_error=True)
+
+    @ddt.data(1, 2)
+    def test_sync_ha_chassis_group_network_extport_keep_ovn_chassis(
+            self, num_chassis):
+        net = self._make_network(self.fmt, 'n1', True)['network']
+        ch_list = self._add_fake_chassis_and_wait(
+            ['host%d' % idx for idx in range(num_chassis)],
+            enable_chassis_as_extport=[True] * num_chassis)
+        port = self._create_external_port(net['id'])
+        hcg_name = utils.ovn_extport_chassis_group_name(port['id'])
+        ch_prio = self._get_ha_chassis_priorities(hcg_name)
+        self.assertEqual(sorted(ch_list), sorted(ch_prio))
+
+        # Bind the external port to the highest priority chassis, as
+        # ovn-controller does when it claims it, and re-sync the HCG (as
+        # done when OVN reports the port as up).
+        n_utils.wait_until_true(
+            lambda: self.sb_api.db_find_rows(
+                'Port_Binding', ('logical_port', '=', port['id'])).execute(
+                    check_error=True),
+            timeout=10)
+        bound_chassis = max(ch_prio, key=ch_prio.get)
+        self.sb_api.lsp_bind(port['id'], bound_chassis,
+                             may_exist=True).execute(check_error=True)
+        with self.nb_api.transaction(check_error=True) as txn:
+            utils.sync_ha_chassis_group_network(
+                self.context, self.nb_api, self.sb_api, port['id'],
+                net['id'], txn)
+
+        # The chassis bound to the external port is not removed from the HCG.
+        self.assertEqual(ch_prio, self._get_ha_chassis_priorities(hcg_name))
+
+    def test_sync_ha_chassis_group_network_extport_ignore_port_host(self):
+        net = self._make_network(self.fmt, 'n1', True)['network']
+        ch_list = self._add_fake_chassis_and_wait(
+            ('host1', 'host2', 'host3'),
+            enable_chassis_as_extport=[True, True, False])
+
+        # The port is bound to "host1", that is an external port chassis.
+        port = self._create_external_port(net['id'], host='host1')
+        hcg_name = utils.ovn_extport_chassis_group_name(port['id'])
+        self.assertEqual([ch_list[1]],
+                         list(self._get_ha_chassis_priorities(hcg_name)))
+
+        # The port is bound to "host3", that is not an external port chassis.
+        port_data = {'port': {portbindings.HOST_ID: 'host3'}}
+        port_req = self.new_update_request('ports', port_data, port['id'],
+                                           self.fmt, as_admin=True)
+        port_req.get_response(self.api)
+        self.assertEqual(sorted(ch_list[:2]),
+                         sorted(self._get_ha_chassis_priorities(hcg_name)))
 
     def _test_sync_unify_ha_chassis_group_network(self, create_hcg=False):
         def print_error(hcg):

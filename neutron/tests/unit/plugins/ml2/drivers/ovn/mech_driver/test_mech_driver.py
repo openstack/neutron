@@ -64,6 +64,7 @@ from neutron.db import provisioning_blocks
 from neutron.db import securitygroups_db
 from neutron.db import segments_db
 from neutron.objects import network as network_obj
+from neutron.objects import ports as ports_obj
 from neutron.plugins.ml2.drivers.ovn.mech_driver import mech_driver
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import impl_idl_ovn
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import maintenance
@@ -1258,6 +1259,7 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
                                   return_value=is_compute_port), \
                 mock.patch.object(self.mech_driver._ovn_client,
                                   'update_lsp_host_info') as ulsp:
+            mock_sync.reset_mock()
             self.mech_driver.set_port_status_up(port1['port']['id'])
             pc.assert_called_once_with(
                 mock.ANY,
@@ -1279,13 +1281,9 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
 
             ulsp.assert_called_once_with(mock.ANY, mock.ANY)
 
-            if is_extport_present:
-                sync_call = mock.call(
-                    mock.ANY, self.nb_ovn, self.sb_ovn, port1['port']['id'],
-                    port1['port']['network_id'], mock.ANY)
-                mock_sync.assert_has_calls([sync_call, sync_call])
-            else:
-                mock_sync.assert_not_called()
+            # The HA Chassis Group of an external port does not depend on
+            # the OVN port status; it is not re-synced when the port is up.
+            mock_sync.assert_not_called()
 
     def test_set_port_status_up(self):
         self._test_set_port_status_up(is_compute_port=False)
@@ -3056,15 +3054,18 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
         ch2 = fakes.FakeChassis.create(az_list=['az3'],
                                        chassis_as_extport=True)
         ch3 = fakes.FakeChassis.create(az_list=[], chassis_as_extport=True)
-        ch4 = fakes.FakeChassis.create(az_list=['az0'],
+        ch4 = fakes.FakeChassis.create(attrs={'hostname': 'host4'},
+                                       az_list=['az0'],
                                        chassis_as_extport=True)
-        ch5 = fakes.FakeChassis.create(az_list=['az0', 'az1'],
+        ch5 = fakes.FakeChassis.create(attrs={'hostname': 'host5'},
+                                       az_list=['az0', 'az1'],
                                        chassis_as_extport=True)
         self.sb_ovn.get_extport_chassis_from_cms_options.return_value = [
             ch0, ch1, ch2, ch3, ch4, ch5]
 
-        self.sb_ovn.get_chassis_host_for_port.return_value = {
-            ch4.name, ch5.name}
+        mock_get_hosts = mock.patch.object(
+            ports_obj.PortBinding, 'get_values',
+            return_value=['host4']).start()
         self.nb_ovn.lookup.return_value = None
 
         ovn_utils.sync_ha_chassis_group_network(
@@ -3077,13 +3078,14 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
             fake_port['id'])
         expected_ch_list = [ch0, ch1, ch2, ch3, ch4, ch5]
         expected_az_hints = ['az0', 'az1', 'az2']
-        expected_ignore_chassis = [ch4.name, ch5.name]
         self.assertEqual(expected_group_name, hcg_info.group_name)
         self.assertEqual(expected_ch_list,
                          hcg_info.chassis_list)
         self.assertEqual(expected_az_hints, hcg_info.az_hints)
-        self.assertEqual(sorted(expected_ignore_chassis),
-                         sorted(hcg_info.ignore_chassis))
+        self.assertEqual({ch4.name}, hcg_info.ignore_chassis)
+        mock_get_hosts.assert_called_once_with(
+            self.context, 'host', port_id=fake_port['id'],
+            status=const.ACTIVE)
 
     @mock.patch.object(ovn_utils, '_sync_ha_chassis_group')
     def test_sync_ha_chassis_group_network_as_gw(self, mock_sync_hcg):
@@ -3470,7 +3472,6 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
                                        chassis_as_extport=True)
 
         self.sb_ovn.get_extport_chassis_from_cms_options.return_value = [ch0]
-        self.sb_ovn.get_chassis_host_for_port.return_value = set()
         self.nb_ovn.lookup.return_value = None
 
         ovn_utils.sync_ha_chassis_group_network(
