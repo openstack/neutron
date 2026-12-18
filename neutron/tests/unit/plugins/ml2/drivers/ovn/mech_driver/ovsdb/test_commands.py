@@ -373,6 +373,35 @@ class TestSetLSwitchPortCommand(TestBaseCommand):
             cmd.run_idl(self.transaction)
             self.assertEqual(new_ext_ids, fake_lsp.external_ids)
 
+    def _test_lswitch_port_update_tag_request(self, columns, expected):
+        fake_lsp = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'parent_name': 'fake-parent', 'tag': [101],
+                   'tag_request': [101]})
+        with mock.patch.object(idlutils, 'row_by_value',
+                               return_value=fake_lsp):
+            cmd = commands.SetLSwitchPortCommand(
+                self.ovn_api, fake_lsp.name, external_ids_update=None,
+                if_exists=True, **columns)
+            cmd.run_idl(self.transaction)
+            self.assertEqual(expected, fake_lsp.tag_request)
+            # Neutron never writes the column owned by ovn-northd.
+            self.assertEqual([101], fake_lsp.tag)
+
+    def test_lswitch_port_update_without_tag_keeps_tag_request(self):
+        self._test_lswitch_port_update_tag_request(
+            {'dhcpv4_options': []}, [101])
+
+    def test_lswitch_port_update_tag_request_none(self):
+        self._test_lswitch_port_update_tag_request(
+            {'tag_request': None}, [])
+
+    def test_lswitch_port_update_tag_to_tag_request(self):
+        self._test_lswitch_port_update_tag_request({'tag': 102}, 102)
+
+    def test_lswitch_port_update_empty_tag_clears_tag_request(self):
+        # The trunk driver unsets a subport with tag=[].
+        self._test_lswitch_port_update_tag_request({'tag': []}, [])
+
     def test_lswitch_port_update_run_idl_twice(self):
         # ``Transaction.do_commit`` re-runs all the commands of a transaction
         # when the OVSDB transaction returns TRY_AGAIN. Any execution of
