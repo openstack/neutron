@@ -54,6 +54,24 @@ class PortBindingDbObjectTestCase(obj_test_base.BaseDbObjectTestCase,
                                   BasePortBindingDbObjectTestCase):
     _test_class = ports.PortBinding
 
+    def test_get_profiles(self):
+        port_id1 = self._create_test_port_id()
+        port_id2 = self._create_test_port_id()
+        port_id3 = self._create_test_port_id()
+        for port_id, host, profile in ((port_id1, 'host1', {'tag': 101}),
+                                       (port_id1, 'host2', {}),
+                                       (port_id2, 'host1', {}),
+                                       (port_id3, 'host1', {'tag': 103})):
+            ports.PortBinding(
+                self.context, port_id=port_id, host=host, profile=profile,
+                vnic_type='normal', vif_type='ovs', vif_details={}).create()
+
+        profiles = ports.PortBinding.get_profiles(self.context,
+                                                  [port_id1, port_id2])
+        self.assertCountEqual([(port_id1, {'tag': 101}), (port_id1, {}),
+                               (port_id2, {})], profiles)
+        self.assertEqual([], ports.PortBinding.get_profiles(self.context, []))
+
     def test_get_duplicated_port_bindings(self):
         port_id = self._create_test_port_id()
         self.update_obj_fields(

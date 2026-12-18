@@ -29,6 +29,8 @@ from neutron_lib import constants as n_const
 from neutron_lib import context as n_context
 from neutron_lib import exceptions as n_exc
 from neutron_lib.exceptions import l3 as lib_l3_exc
+from neutron_lib.plugins import utils as plugin_utils
+from neutron_lib.services.trunk import constants as trunk_consts
 from neutron_lib.utils import net as net_utils
 
 from neutron.common.ovn import constants as ovn_const
@@ -42,6 +44,7 @@ from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import maintenance
 from neutron.services.bgp import constants as bgp_const
 from neutron.services.evpn import constants as evpn_const
 from neutron.services.portforwarding import constants as pf_consts
+from neutron.services.trunk import plugin as trunk_plugin_mod
 from neutron.tests.functional import base
 from neutron.tests.functional.services.logapi.drivers.ovn \
     import test_driver as test_log_driver
@@ -2035,6 +2038,64 @@ class TestMaintenance(_TestMaintenanceHelper):
         common_utils.wait_until_true(
             lambda: self._find_lswitch_port_row_by_name(
                 localnet2_name).tag == [tag2], timeout=5)
+
+    def _make_legacy_child_port(self, lsp_name, tag):
+        self.nb_api.db_set(
+            'Logical_Switch_Port', lsp_name, ('tag', [tag])
+        ).execute(check_error=True)
+        self.nb_api.db_clear(
+            'Logical_Switch_Port', lsp_name, 'tag_request'
+        ).execute(check_error=True)
+
+    def test_set_tag_request_on_child_ports(self):
+        trunk_plugin = trunk_plugin_mod.TrunkPlugin()
+        trunk_plugin.add_segmentation_type(
+            trunk_consts.SEGMENTATION_TYPE_VLAN,
+            plugin_utils.is_valid_vlan_tag)
+        net = self._create_network('n_tag_req_child')
+        self._create_subnet('s_tag_req_child', net['id'])
+        parent = self._create_port('p_tag_req_child_parent', net['id'])
+
+        subport = self._create_port('p_tag_req_child_sub', net['id'])
+        trunk_plugin.create_trunk(self.context, {'trunk': {
+            'port_id': parent['id'], 'project_id': parent['project_id'],
+            'admin_state_up': True, 'name': 'trunk',
+            'sub_ports': [{'segmentation_type': 'vlan',
+                           'segmentation_id': 1000,
+                           'port_id': subport['id']}]}})
+        data = {'port': {'name': 'p_tag_req_child_nested',
+                         'network_id': net['id'],
+                         'project_id': parent['project_id'],
+                         'binding:profile': {'parent_name': parent['id'],
+                                             'tag': 1001}}}
+        req = self.new_create_request('ports', data, self.fmt,
+                                      as_service=True)
+        nested = self.deserialize(self.fmt, req.get_response(self.api))[
+            'port']
+        for port_id, tag in ((subport['id'], 1000), (nested['id'], 1001)):
+            common_utils.wait_until_true(
+                lambda port_id=port_id, tag=tag:
+                    self._find_lswitch_port_row_by_name(
+                        port_id).tag_request == [tag], timeout=10)
+            self._make_legacy_child_port(port_id, tag)
+
+        not_neutron = 'child-not-neutron-' + uuidutils.generate_uuid()
+        with self.nb_api.transaction(check_error=True) as txn:
+            txn.add(self.nb_api.create_lswitch_port(
+                not_neutron, utils.ovn_name(net['id']), True,
+                parent_name=parent['id'], tag_request=1002))
+        self._make_legacy_child_port(not_neutron, 1002)
+
+        self.assertRaises(
+            periodics.NeverAgain,
+            self.maint.set_tag_request_on_child_ports)
+
+        self.assertEqual([1000], self._find_lswitch_port_row_by_name(
+            subport['id']).tag_request)
+        self.assertEqual([1001], self._find_lswitch_port_row_by_name(
+            nested['id']).tag_request)
+        self.assertEqual([], self._find_lswitch_port_row_by_name(
+            not_neutron).tag_request)
 
 
 class TestEVPNMaintenance(_TestMaintenanceHelper):

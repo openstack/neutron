@@ -107,6 +107,16 @@ class PortBinding(PortBindingBase):
 
     @classmethod
     @db_api.CONTEXT_READER
+    def get_profiles(cls, context, port_ids):
+        """Returns the (port_id, profile) pairs of the given ports' bindings"""
+        query = context.session.query(cls.db_model.port_id,
+                                      cls.db_model.profile)
+        query = query.filter(cls.db_model.port_id.in_(port_ids))
+        return [(port_id, cls.load_json_from_str(profile, default={}))
+                for port_id, profile in query.all()]
+
+    @classmethod
+    @db_api.CONTEXT_READER
     def get_duplicated_port_bindings(cls, context, port_id=None):
         """Get duplicated port bindings or INACTIVE bindings for given port.
 

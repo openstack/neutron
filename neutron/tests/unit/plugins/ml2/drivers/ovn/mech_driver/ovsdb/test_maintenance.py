@@ -760,6 +760,71 @@ class TestDBInconsistenciesPeriodics(testlib_api.SqlTestCaseLight,
 
         nb_idl.db_set.assert_not_called()
 
+    @mock.patch.object(maintenance.ports_obj.PortBinding, 'get_profiles')
+    @mock.patch.object(maintenance.trunk_obj.SubPort, 'get_objects')
+    def test_set_tag_request_on_child_ports(self, mock_subports,
+                                            mock_profiles):
+        nb_idl = self.fake_ovn_client._nb_idl
+        mock_subports.return_value = [
+            mock.Mock(port_id='sp_legacy', segmentation_id=101),
+            mock.Mock(port_id='sp_done', segmentation_id=102),
+            mock.Mock(port_id='sp_mismatch', segmentation_id=105)]
+        mock_profiles.return_value = [
+            ('nested1', {}),
+            ('nested1', {'parent_name': 'parent', 'tag': 201}),
+            ('orphan', {})]
+
+        def lsp(name, parent, tag, tag_request):
+            return fakes.FakeOvsdbRow.create_one_ovsdb_row(
+                attrs={'name': name, 'parent_name': parent, 'tag': tag,
+                       'tag_request': tag_request})
+
+        nb_idl.db_find_rows.return_value.execute.return_value = [
+            lsp('sp_legacy', 'parent', [101], []),
+            lsp('sp_done', 'parent', [102], [102]),
+            lsp('nested1', 'parent', [201], []),
+            lsp('orphan', 'parent', [301], []),
+            lsp('plain', [], [], []),
+            lsp('sp_mismatch', 'parent', [999], []),
+        ]
+
+        with mock.patch.object(maintenance.LOG, 'warning') as mock_warn:
+            self.assertRaises(
+                periodics.NeverAgain,
+                self.periodic.set_tag_request_on_child_ports)
+
+        nb_idl.db_set.assert_has_calls([
+            mock.call('Logical_Switch_Port', 'sp_legacy',
+                      ('tag_request', [101])),
+            mock.call('Logical_Switch_Port', 'nested1',
+                      ('tag_request', [201])),
+            mock.call('Logical_Switch_Port', 'sp_mismatch',
+                      ('tag_request', [105]))])
+        self.assertEqual(3, nb_idl.db_set.call_count)
+        mock_subports.assert_called_once_with(
+            mock.ANY, segmentation_type='vlan')
+        mock_profiles.assert_called_once_with(mock.ANY, ['nested1', 'orphan'])
+        mock_warn.assert_called_once()
+
+    @mock.patch.object(maintenance.ports_obj.PortBinding, 'get_profiles')
+    @mock.patch.object(maintenance.trunk_obj.SubPort, 'get_objects',
+                       return_value=[])
+    def test_set_tag_request_on_child_ports_nothing_to_do(
+            self, _, mock_profiles):
+        nb_idl = self.fake_ovn_client._nb_idl
+        nb_idl.db_find_rows.return_value.execute.return_value = [
+            fakes.FakeOvsdbRow.create_one_ovsdb_row(
+                attrs={'name': 'sp_done', 'parent_name': 'parent',
+                       'tag': [101], 'tag_request': [101]})]
+
+        self.assertRaises(
+            periodics.NeverAgain,
+            self.periodic.set_tag_request_on_child_ports)
+
+        mock_profiles.assert_not_called()
+        nb_idl.db_set.assert_not_called()
+        nb_idl.transaction.assert_not_called()
+
     def _test_check_redirect_type_router_gateway_ports(self, networks,
                                                        redirect_value,
                                                        flavored_router=False):
