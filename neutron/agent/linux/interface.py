@@ -356,8 +356,7 @@ class OVSInterfaceDriver(LinuxInterfaceDriver):
                 self._set_device_address(device, mac_address)
                 return
             except RuntimeError as e:
-                LOG.warning("Got error trying to set mac, retrying: %s",
-                            str(e))
+                LOG.warning("Got error trying to set mac, retrying: %s", e)
                 time.sleep(1)
         # didn't break, we give it one last shot without catching
         self._set_device_address(device, mac_address)
@@ -441,7 +440,7 @@ class OVSInterfaceDriver(LinuxInterfaceDriver):
             except Exception as exc:
                 LOG.warning("Failed to plug interface %s to bridge %s in "
                             "namespace %s due to unknown reason: %s",
-                            device_name, bridge, namespace, str(exc))
+                            device_name, bridge, namespace, exc)
                 with excutils.save_and_reraise_exception():
                     ovs = ovs_lib.OVSBridge(bridge)
                     ovs.delete_port(tap_name)

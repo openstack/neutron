@@ -410,7 +410,7 @@ class NovaSegmentNotifier:
                       event.segment_id)
         except placement_exc.PlacementClientError as exc:
             LOG.info('Client error retrieving segment %s resource provider; '
-                     'error: %s', event.segment_id, str(exc))
+                     'error: %s', event.segment_id, exc)
 
     @staticmethod
     def _payload_segment_ids(payload, key):

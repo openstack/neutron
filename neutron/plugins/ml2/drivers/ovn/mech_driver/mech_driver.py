@@ -384,7 +384,7 @@ class OVNMechanismDriver(api.MechanismDriver):
     @db_api.CONTEXT_WRITER
     def _init_hash_ring(self, context):
         LOG.debug('Hash Ring setup using WSGI start time %s',
-                  str(n_utils.ts_to_datetime(self.start_time)))
+                  n_utils.ts_to_datetime(self.start_time))
         created_at = n_utils.ts_to_datetime(self.start_time)
         ovn_hash_ring_db.remove_nodes_from_host(
             context, self.hash_ring_group, created_at=created_at)

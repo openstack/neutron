@@ -139,7 +139,7 @@ class EvpnOvnSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
     _sync_order = 1
 
     def do_sync(self):
-        LOG.debug('OVN-NB Sync EVPN started @ %s', str(datetime.now()))
+        LOG.debug('OVN-NB Sync EVPN started @ %s', datetime.now())
         ctx = context.get_admin_context()
 
         db_helper = evpn_db.EVPNDbHelper()
@@ -205,7 +205,7 @@ class EvpnOvnSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
 
         if not any((expected_ls, ovn_ls, expected_advertised, ovn_advertised)):
             LOG.debug('No EVPN state in DB or OVN, skipping EVPN sync')
-            LOG.debug('OVN-NB Sync EVPN completed @ %s', str(datetime.now()))
+            LOG.debug('OVN-NB Sync EVPN completed @ %s', datetime.now())
             return
 
         missing_ls = expected_ls - ovn_ls
@@ -267,4 +267,4 @@ class EvpnOvnSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
             for name in orphan_advertised:
                 syncer._sync_orphan_advertised(name)
 
-        LOG.debug('OVN-NB Sync EVPN completed @ %s', str(datetime.now()))
+        LOG.debug('OVN-NB Sync EVPN completed @ %s', datetime.now())

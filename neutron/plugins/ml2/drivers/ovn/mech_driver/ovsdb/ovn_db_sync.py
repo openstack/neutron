@@ -114,7 +114,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
             return
 
         LOG.debug("OVN-Northbound DB sync process started @ %s",
-                  str(datetime.now()))
+                  datetime.now())
 
         ctx = context.get_admin_context()
         self.sync_port_groups(ctx)
@@ -129,7 +129,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         self.sync_fip_distributed_nat(ctx)
 
         LOG.debug("OVN-Northbound DB sync process completed @ %s",
-                  str(datetime.now()))
+                  datetime.now())
 
     def _create_port_in_ovn(self, ctx, port):
         # Remove any old ACLs for the port to avoid creating duplicate ACLs.
@@ -148,7 +148,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         @type  ctx: object of type neutron_lib.context.Context
         """
 
-        LOG.debug('OVN-NB Sync port groups started @ %s', str(datetime.now()))
+        LOG.debug('OVN-NB Sync port groups started @ %s', datetime.now())
 
         neutron_sgs = {}
         neutron_pgs = set()
@@ -212,8 +212,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                 for pg in remove_pgs:
                     txn.add(self.ovn_nb_api.pg_del(pg))
 
-        LOG.debug('OVN-NB Sync port groups completed @ %s',
-                  str(datetime.now()))
+        LOG.debug('OVN-NB Sync port groups completed @ %s', datetime.now())
 
     def _get_acls_from_port_groups(self):
         ovn_acls = []
@@ -255,7 +254,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         @type  ctx: object of type neutron_lib.context.Context
         @return: Nothing
         """
-        LOG.debug('OVN-NB Sync ACLs started @ %s', str(datetime.now()))
+        LOG.debug('OVN-NB Sync ACLs started @ %s', datetime.now())
 
         neutron_acls = []
         # we have to fetch groups to determine if stateful is set
@@ -447,7 +446,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                         raise
                 break
 
-        LOG.debug('OVN-NB Sync ACLs completed @ %s', str(datetime.now()))
+        LOG.debug('OVN-NB Sync ACLs completed @ %s', datetime.now())
 
     @staticmethod
     def _define_drop_pvlan_acls():
@@ -676,7 +675,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
     def sync_pvlan(self, ctx):
         if not self.pvlan_driver:
             LOG.debug('OVN-NB Sync for PVLAN skipped. PVLAN plugin '
-                      'is not present @ %s.', str(datetime.now()))
+                      'is not present @ %s.', datetime.now())
             return
         # Gather all existing PVLAN PGs by name
         ovn_pgs = {}
@@ -736,7 +735,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         for pvlan_net in pvlan_networks:
             self._sanitize_pvlan_network(ctx, pvlan_net, ovn_pgs)
 
-        LOG.debug('OVN-NB Sync PVLAN completed @ %s', str(datetime.now()))
+        LOG.debug('OVN-NB Sync PVLAN completed @ %s', datetime.now())
 
     def _calculate_routes_differences(self, ovn_routes, db_routes):
         to_add = []
@@ -1042,7 +1041,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
             return
 
         LOG.debug('OVN-NB Sync routers and router ports started @ %s',
-                  str(datetime.now()))
+                  datetime.now())
 
         db_routers = {}
         db_extends = {}
@@ -1250,7 +1249,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
             self._add_snats_update_txn(txn, update_snats_list)
 
         LOG.debug('OVN-NB Sync routers and router ports completed @ %s',
-                  str(datetime.now()))
+                  datetime.now())
 
     def _sync_subnet_dhcp_options(self, ctx, db_networks,
                                   ovn_subnet_dhcp_options):
@@ -1328,7 +1327,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                 for cmd in txn_commands:
                     txn.add(cmd)
         LOG.debug('OVN-NB Sync DHCP options for Neutron subnets completed @ '
-                  '%s', str(datetime.now()))
+                  '%s', datetime.now())
 
     def _sync_port_dhcp_options(self, ports_need_sync_dhcp_opts,
                                 ovn_port_dhcpv4_opts, ovn_port_dhcpv6_opts):
@@ -1491,7 +1490,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
 
     def sync_networks_ports_and_dhcp_opts(self, ctx):
         LOG.debug('OVN-NB Sync networks, ports and DHCP options started @ %s',
-                  str(datetime.now()))
+                  datetime.now())
         db_networks = {}
         for net in self.core_plugin.get_networks(ctx):
             db_networks[utils.ovn_name(net['id'])] = net
@@ -1660,13 +1659,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                                      ovn_all_dhcp_options['ports_v4'],
                                      ovn_all_dhcp_options['ports_v6'])
         LOG.debug('OVN-NB Sync networks, ports and DHCP options completed @ '
-                  '%s', str(datetime.now()))
+                  '%s', datetime.now())
 
     def sync_port_dns_records(self, ctx):
         if self.mode != n_lib_ovn_const.OVN_DB_SYNC_MODE_REPAIR:
             return
-        LOG.debug('OVN-NB Sync port DNS records started @ %s',
-                  str(datetime.now()))
+        LOG.debug('OVN-NB Sync port DNS records started @ %s', datetime.now())
         # Ignore the floating ip ports with device_owner set to
         # constants.DEVICE_OWNER_FLOATINGIP
         db_ports = [port for port in
@@ -1685,7 +1683,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
             self._set_dns_records(network_id, port_dns_records)
 
         LOG.debug('OVN-NB Sync port DNS records completed @ %s',
-                  str(datetime.now()))
+                  datetime.now())
 
     def _set_dns_records(self, network_id, dns_records):
         lswitch_name = utils.ovn_name(network_id)
@@ -1707,8 +1705,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         This method reads the port QoS policy assigned or the one inherited
         from the network. Does not apply to "network" owned ports.
         """
-        LOG.debug('OVN-NB Sync port QoS policies started @ %s',
-                  str(datetime.now()))
+        LOG.debug('OVN-NB Sync port QoS policies started @ %s', datetime.now())
         ovn_qos_ext = ovn_qos.OVNClientQosExtension(nb_idl=self.ovn_nb_api)
         _ports = []
         with db_api.CONTEXT_READER.using(ctx):
@@ -1731,12 +1728,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                     ovn_qos_ext.create_port(ctx, txn, port, None)
 
         LOG.debug('OVN-NB Sync port QoS policies completed @ %s',
-                  str(datetime.now()))
+                  datetime.now())
 
     def sync_fip_qos_policies(self, ctx):
         """Sync floating IP QoS policies."""
         LOG.debug('OVN-NB Sync Floating IP QoS policies started @ %s',
-                  str(datetime.now()))
+                  datetime.now())
         ovn_qos_ext = ovn_qos.OVNClientQosExtension(nb_idl=self.ovn_nb_api)
         _fips = []
         with db_api.CONTEXT_READER.using(ctx):
@@ -1759,12 +1756,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                     ovn_qos_ext.create_floatingip(ctx, txn, fip)
 
         LOG.debug('OVN-NB Sync Floating IP QoS policies completed @ %s',
-                  str(datetime.now()))
+                  datetime.now())
 
     def sync_fip_dnat_rules(self):
         """Sync all FIPs NAT rules, setting the configured stateless option"""
         LOG.debug('OVN-NB Sync Floating IP NAT rules started @ %s',
-                  str(datetime.now()))
+                  datetime.now())
         stateless_nat = ('true' if ovn_conf.is_stateless_nat_enabled() else
                          'false')
         nat_rules = []
@@ -1790,12 +1787,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                         ('options', {'stateless': stateless_nat})))
 
         LOG.debug('OVN-NB Sync Floating IP NAT rules completed @ %s',
-                  str(datetime.now()))
+                  datetime.now())
 
     def sync_fip_distributed_nat(self, ctx):
         """Sync external_mac for distributed floating IP NAT rules"""
         LOG.debug('OVN-NB Sync distributed Floating IP NAT rules started '
-                  '@ %s', str(datetime.now()))
+                  '@ %s', datetime.now())
 
         if not ovn_conf.is_ovn_distributed_floating_ip():
             LOG.debug('Distributed floating IP is not enabled, skipping')
@@ -1843,7 +1840,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                         ('external_mac', expected_mac)))
 
         LOG.debug('OVN-NB Sync distributed Floating IP NAT rules '
-                  'completed @ %s', str(datetime.now()))
+                  'completed @ %s', datetime.now())
 
 
 class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
@@ -1875,7 +1872,7 @@ class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
         if self.is_maintenance and not self.ovn_nb_api.idl.has_lock:
             return
         LOG.debug("OVN-Southbound DB sync process started @ %s",
-                  str(datetime.now()))
+                  datetime.now())
 
         ctx = context.get_admin_context()
         self.sync_hostname_and_physical_networks(ctx)
@@ -1883,11 +1880,11 @@ class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
             self.l3_plugin.schedule_unhosted_gateways()
 
         LOG.debug("OVN-Southbound DB sync process completed @ %s",
-                  str(datetime.now()))
+                  datetime.now())
 
     def sync_hostname_and_physical_networks(self, ctx):
         LOG.debug('OVN-SB Sync hostname and physical networks started @ %s',
-                  str(datetime.now()))
+                  datetime.now())
         host_phynets_map = self.ovn_sb_api.get_chassis_hostname_and_physnets()
         current_hosts = set(host_phynets_map)
         previous_hosts = segments_db.get_hosts_mapped_with_segments(
@@ -1915,4 +1912,4 @@ class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                 host, host_phynets_map[host])
 
         LOG.debug('OVN-SB Sync hostname and physical networks completed @ %s',
-                  str(datetime.now()))
+                  datetime.now())

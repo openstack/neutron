@@ -1064,8 +1064,8 @@ def skip_exceptions(exceptions):
             except Exception as exc:
                 with excutils.save_and_reraise_exception() as ctx:
                     if issubclass(type(exc), tuple(exceptions)):
-                        LOG.info('Skipped exception %s when calling method %s',
-                                 repr(ctx.value), repr(function))
+                        LOG.info('Skipped exception %r when calling method %r',
+                                 ctx.value, function)
                         ctx.reraise = False
         return wrapper
     return decorator

@@ -328,8 +328,7 @@ class TrunkPlugin(service_base.ServicePluginBase):
             except Exception as e:
                 with excutils.save_and_reraise_exception():
                     LOG.warning('Trunk driver raised exception when '
-                                'deleting trunk port %s: %s', trunk_id,
-                                str(e))
+                                'deleting trunk port %s: %s', trunk_id, e)
             payload = events.DBEventPayload(context, resource_id=trunk_id,
                                             states=(trunk,))
             registry.publish(resources.TRUNK, events.PRECOMMIT_DELETE,
