@@ -523,7 +523,8 @@ class ExtraRouteDBTestCaseBase:
                              {'router': {'routes': routes2}})
 
                 # Exceeding the per-router quota must still fail.
-                routes2_over = routes2 + [
+                routes2_over = [
+                    *routes2,
                     {'destination': '100.64.0.0/10',
                      'nexthop': p1_ip}]
                 self._update('routers', r2['router']['id'],

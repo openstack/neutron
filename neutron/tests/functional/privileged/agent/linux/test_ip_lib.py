@@ -70,8 +70,8 @@ class GetLinkDevicesTestCase(functional_base.BaseSudoTestCase):
         priv_ip_lib.create_netns(self.namespace)
         self.addCleanup(self._remove_ns, self.namespace)
         self.interfaces = ['int_01', 'int_02']
-        self.interfaces_to_exclude = (ip_lib.FB_TUNNEL_DEVICE_NAMES +
-                                      [ip_lib.LOOPBACK_DEVNAME])
+        self.interfaces_to_exclude = (
+            [*ip_lib.FB_TUNNEL_DEVICE_NAMES, ip_lib.LOOPBACK_DEVNAME])
 
     def _remove_ns(self, namespace):
         priv_ip_lib.remove_netns(namespace)

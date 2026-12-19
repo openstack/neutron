@@ -463,14 +463,18 @@ class TestMergeRules(base.BaseTestCase):
 
     def test_merge_port_ranges_overlapping(self):
         result = rules.merge_port_ranges(
-            [(dict([('port_range_min', 20), ('port_range_max', 30)] +
-                   self.rule_tmpl), 6),
-             (dict([('port_range_min', 30), ('port_range_max', 40)] +
-                   self.rule_tmpl), 14),
-             (dict([('port_range_min', 35), ('port_range_max', 40)] +
-                   self.rule_tmpl), 22),
-             (dict([('port_range_min', 20), ('port_range_max', 20)] +
-                   self.rule_tmpl), 30)])
+            [(dict([('port_range_min', 20),
+                    ('port_range_max', 30),
+                    *self.rule_tmpl]), 6),
+             (dict([('port_range_min', 30),
+                    ('port_range_max', 40),
+                    *self.rule_tmpl]), 14),
+             (dict([('port_range_min', 35),
+                    ('port_range_max', 40),
+                    *self.rule_tmpl]), 22),
+             (dict([('port_range_min', 20),
+                    ('port_range_max', 20),
+                    *self.rule_tmpl]), 30)])
         self._test_merge_port_ranges_helper([
             # port_range_min, port_range_max, conj_ids
             (20, 20, {6, 30}),
@@ -483,8 +487,9 @@ class TestMergeRules(base.BaseTestCase):
         result = rules.merge_port_ranges(
             [(dict(self.rule_tmpl), 10),
              (dict(self.rule_tmpl), 12),
-             (dict([('port_range_min', 30), ('port_range_max', 40)] +
-                   self.rule_tmpl), 4)])
+             (dict([('port_range_min', 30),
+                    ('port_range_max', 40),
+                    *self.rule_tmpl]), 4)])
         self._test_merge_port_ranges_helper([
                 (1, 29, {10, 12}),
                 (30, 40, {10, 12, 4}),
@@ -494,17 +499,20 @@ class TestMergeRules(base.BaseTestCase):
         result = rules.merge_port_ranges(
             [(dict(self.rule_tmpl), 10),
              (dict(self.rule_tmpl), 12),
-             (dict([('port_range_min', 30), ('port_range_max', 30)] +
-                   self.rule_tmpl), 10)])
+             (dict([('port_range_min', 30),
+                    ('port_range_max', 30),
+                    *self.rule_tmpl]), 10)])
         self._test_merge_port_ranges_helper([
                 (None, None, {10, 12})], result)
 
     def test_merge_port_ranges_nonoverlapping(self):
         result = rules.merge_port_ranges(
-            [(dict([('port_range_min', 30), ('port_range_max', 40)] +
-                   self.rule_tmpl), 32),
-             (dict([('port_range_min', 100), ('port_range_max', 140)] +
-                   self.rule_tmpl), 40)])
+            [(dict([('port_range_min', 30),
+                    ('port_range_max', 40),
+                    *self.rule_tmpl]), 32),
+             (dict([('port_range_min', 100),
+                    ('port_range_max', 140),
+                    *self.rule_tmpl]), 40)])
         self._test_merge_port_ranges_helper(
             [(30, 40, {32}), (100, 140, {40})], result)
 

@@ -836,9 +836,8 @@ class NeutronDbPluginV2TestCase(testlib_api.WebTestCase):
                 admin_state_up=True,
                 fmt=None,
                 **kwargs):
-        network = self._make_network(fmt or self.fmt, name,
-                                     admin_state_up, **kwargs)
-        yield network
+        yield self._make_network(fmt or self.fmt, name,
+                                 admin_state_up, **kwargs)
 
     @contextlib.contextmanager
     def subnet(self, network=None,
@@ -867,31 +866,29 @@ class NeutronDbPluginV2TestCase(testlib_api.WebTestCase):
 
         with optional_ctx(network, self.network,
                           project_id=project_id) as network_to_use:
-            subnet = self._make_subnet(fmt or self.fmt,
-                                       network_to_use,
-                                       gateway_ip,
-                                       cidr,
-                                       subnetpool_id,
-                                       allocation_pools,
-                                       ip_version,
-                                       enable_dhcp,
-                                       dns_nameservers,
-                                       host_routes,
-                                       segment_id=segment_id,
-                                       shared=shared,
-                                       ipv6_ra_mode=ipv6_ra_mode,
-                                       ipv6_address_mode=ipv6_address_mode,
-                                       project_id=project_id,
-                                       as_admin=as_admin)
-            yield subnet
+            yield self._make_subnet(fmt or self.fmt,
+                                    network_to_use,
+                                    gateway_ip,
+                                    cidr,
+                                    subnetpool_id,
+                                    allocation_pools,
+                                    ip_version,
+                                    enable_dhcp,
+                                    dns_nameservers,
+                                    host_routes,
+                                    segment_id=segment_id,
+                                    shared=shared,
+                                    ipv6_ra_mode=ipv6_ra_mode,
+                                    ipv6_address_mode=ipv6_address_mode,
+                                    project_id=project_id,
+                                    as_admin=as_admin)
 
     @contextlib.contextmanager
     def subnetpool(self, prefixes, admin=False, **kwargs):
-        subnetpool = self._make_subnetpool(self.fmt,
-                                           prefixes,
-                                           admin,
-                                           **kwargs)
-        yield subnetpool
+        yield self._make_subnetpool(self.fmt,
+                                    prefixes,
+                                    admin,
+                                    **kwargs)
 
     @contextlib.contextmanager
     def port(self, subnet=None, fmt=None, project_id=None, is_admin=False,
@@ -7553,5 +7550,5 @@ class DbOperationBoundMixin:
                              self._qry_fail_msg(before_queries, after_queries))
 
     def _qry_fail_msg(self, before, after):
-        return "\n".join(["queries before:"] + before +
-                         ["queries after:"] + after)
+        return "\n".join(["queries before:", *before,
+                          "queries after:", *after])

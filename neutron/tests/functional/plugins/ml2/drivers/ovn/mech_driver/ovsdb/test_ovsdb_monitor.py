@@ -1007,8 +1007,8 @@ class TestSBDbMonitor(base.TestOVNFunctionalBase, test_l3.L3NatTestCaseMixin):
         # This test will check the router GW port creation and binding.
         def check_ext_ids():
             pb = self._find_port_binding(ovn_const.OVN_CHASSIS_REDIRECT)
-            _, lrp = list(
-                self.nb_api.tables['Logical_Router_Port'].rows.items())[0]
+            _, lrp = next(
+                iter(self.nb_api.tables['Logical_Router_Port'].rows.items()))
             if pb.external_ids == {}:
                 # The current version of OVN installed in FT CI could not have
                 # [1]. In this case, the Port_Binding.external_ids value is an
@@ -1041,8 +1041,8 @@ class TestSBDbMonitor(base.TestOVNFunctionalBase, test_l3.L3NatTestCaseMixin):
             n_utils.wait_until_true(check_ext_ids, timeout=5)
         except n_utils.WaitTimeout:
             pb = self._find_port_binding(ovn_const.OVN_CHASSIS_REDIRECT)
-            _, lrp = list(
-                self.nb_api.tables['Logical_Router_Port'].rows.items())[0]
+            _, lrp = next(
+                iter(self.nb_api.tables['Logical_Router_Port'].rows.items()))
             self.fail('pb.ext_ids: %s  --  lrp.ext_ids: %s' %
                       (pb.external_ids, lrp.external_ids))
 

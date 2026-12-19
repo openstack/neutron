@@ -100,8 +100,8 @@ class DNSIntegrationTestCase(test_plugin.Ml2PluginV2TestCase):
             }
         if dns_domain_port:
             port_kwargs[dns_apidef.DNSDOMAIN] = PORTDNSDOMAIN
-            port_kwargs['arg_list'] = (port_kwargs.get('arg_list', ()) +
-                                       (dns_apidef.DNSDOMAIN,))
+            port_kwargs['arg_list'] = (
+                (*port_kwargs.get('arg_list', ()), dns_apidef.DNSDOMAIN))
         res = self._create_port('json', network['network']['id'],
                                 **port_kwargs)
         self.assertEqual(201, res.status_int)

@@ -57,9 +57,9 @@ class FakeAgentMechanismDriver(mech_agent.SimpleAgentMechanismDriverBase):
             vif_details)
 
     def get_allowed_network_types(self, agent):
-        return (agent['configurations'].get('tunnel_types', []) +
-                [constants.TYPE_LOCAL, constants.TYPE_FLAT,
-                 constants.TYPE_VLAN])
+        return [*agent['configurations'].get('tunnel_types', []),
+                constants.TYPE_LOCAL, constants.TYPE_FLAT,
+                constants.TYPE_VLAN]
 
     def get_mappings(self, agent):
         return dict(agent['configurations'].get('interface_mappings', {}))

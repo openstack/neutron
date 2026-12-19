@@ -1412,7 +1412,8 @@ class TestSegmentAwareIpam(SegmentAwareIpamTestCase):
 
     def test_port_create_on_multiconnected_host(self):
         """Binding information provided, host connected to multiple segments"""
-        network, segments, subnets = self._create_test_segments_with_subnets(2)
+        network, segments, _subnets = self._create_test_segments_with_subnets(
+            2)
 
         # This host is bound to multiple hosts
         self._setup_host_mappings([(segments[0]['segment']['id'], 'fakehost'),

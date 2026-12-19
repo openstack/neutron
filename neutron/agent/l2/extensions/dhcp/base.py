@@ -130,7 +130,7 @@ class DHCPResponderBase(base_oskenapp.BaseNeutronAgentOSKenApp):
         mask = net.prefixlen
         bin_route += struct.pack('B', mask)
         bin_addr = text_protocol.text_to_bin(dest)
-        dest_len = int(math.ceil(mask / 8.0))
+        dest_len = math.ceil(mask / 8.0)
         bin_route += bin_addr[:dest_len]
         bin_route += text_protocol.text_to_bin(nexthop)
         return bin_route

@@ -2491,8 +2491,8 @@ class IptablesFirewallEnhancedIpsetTestCase(BaseIptablesFirewallTestCase):
         rules = self.firewall._expand_sg_rule_with_remote_ips(
             rule, port, 'ingress')
         self.assertEqual(list(rules),
-                         [dict(list(rule.items()) +
-                               [('source_ip_prefix', '%s/32' % ip)])
+                         [dict([*list(rule.items()),
+                                ('source_ip_prefix', '%s/32' % ip)])
                           for ip, _mac in other_ips])
 
     def test_build_ipv4v6_mac_ip_list(self):

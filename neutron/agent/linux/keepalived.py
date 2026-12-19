@@ -209,7 +209,8 @@ class KeepalivedInstance:
         self.primary_vip_range = get_free_range(
             parent_range=constants.PRIVATE_CIDR_RANGE,
             excluded_ranges=[constants.METADATA_CIDR,
-                             constants.DVR_FIP_LL_CIDR] + ha_cidrs,
+                             constants.DVR_FIP_LL_CIDR,
+                             *ha_cidrs],
             size=PRIMARY_VIP_RANGE_SIZE)
 
         if vrrp_health_check_interval > 0:
