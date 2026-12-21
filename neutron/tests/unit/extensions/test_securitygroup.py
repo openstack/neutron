@@ -852,6 +852,35 @@ class TestSecurityGroups(SecurityGroupDBTestCase):
             self.assertNotIn('security_group_rules', secgroup)
             self.assertEqual(remote_group_id, group['security_group']['id'])
 
+    def test_get_security_group_rules_field_only(self):
+        name = 'webservers'
+        description = 'my webservers'
+        with mock.patch.object(
+                directory.get_plugin(),
+                'get_default_security_group_rules', return_value=[]):
+            with self.security_group(name, description) as sg:
+                security_group_id = sg['security_group']['id']
+                with self.security_group_rule(
+                        security_group_id,
+                        direction='ingress',
+                        protocol=const.PROTO_NAME_TCP,
+                        port_range_min=22,
+                        port_range_max=22,
+                        remote_ip_prefix='10.0.0.0/24') as rule:
+                    res = self.new_show_request(
+                        'security-groups', security_group_id,
+                        fields=['id', 'security_group_rules'])
+                    group = self.deserialize(
+                        self.fmt, res.get_response(self.ext_api))
+                    secgroup = group['security_group']
+                    self.assertEqual({'id', 'security_group_rules'},
+                                     set(secgroup.keys()))
+                    self.assertEqual(security_group_id, secgroup['id'])
+                    sg_rules = secgroup['security_group_rules']
+                    self.assertEqual(1, len(sg_rules))
+                    self.assertEqual(rule['security_group_rule']['id'],
+                                     sg_rules[0]['id'])
+
     # This test case checks that admins from a different project can add rules
     # as themselves. This is an odd behavior, with some weird GET semantics,
     # but this test is checking that we don't break that old behavior, at least
