@@ -912,6 +912,35 @@ class TestRouter(base.TestOVNFunctionalBase):
         rows = cmd.execute(check_error=True)
         return rows[0] if rows else None
 
+    @ddt.data(
+        (n_consts.TYPE_FLAT, 'physnet1', None),
+        (n_consts.TYPE_VLAN, 'physnet1', 1),
+        (n_consts.TYPE_GENEVE, None, 100),
+        (n_consts.TYPE_VXLAN, None, 100),
+    )
+    @ddt.unpack
+    def test_router_gateway_chassisredirect_port(
+            self, network_type, physnet, segmentation_id):
+        external = self._create_ext_network(
+            'ext', network_type, physnet, segmentation_id,
+            '10.0.0.1', '10.0.0.0/24')
+        router = self._create_router(
+            'router', gw_info={'network_id': external['network']['id']})
+        gateway_id = router['gw_port_id']
+        gateway_port = ovn_utils.ovn_lrouter_port_name(gateway_id)
+        redirect_port = ovn_utils.ovn_cr_lrouter_port_name(gateway_id)
+        self.assertTrue(self.cr_lrp_pb_event.wait(redirect_port),
+                        msg=f'No Southbound port binding for {redirect_port}')
+
+        gateway = self._find_port_binding(gateway_port)
+        redirect = self._find_port_binding(redirect_port)
+        self.assertEqual(ovn_const.OVN_CHASSIS_REDIRECT, redirect.type)
+        self.assertEqual(gateway_port,
+                         redirect.options.get('distributed-port'))
+        self.assertEqual(redirect_port,
+                         gateway.options.get('chassis-redirect-port'))
+        self.assertEqual(gateway.datapath, redirect.datapath)
+
     def test_router_gateway_port_binding_host_id(self):
         # Test setting chassis on chassisredirect port in Port_Binding table,
         # will update host_id of corresponding router gateway port
