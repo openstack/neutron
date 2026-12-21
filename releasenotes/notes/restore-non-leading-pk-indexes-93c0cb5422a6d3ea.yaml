@@ -1,0 +1,12 @@
+---
+upgrade:
+  - |
+    Restore the index on ``segmenthostmappings.host``, dropped by the
+    2023.2 migration ``0aefee21cd87`` ("remove redundant indexes"). The
+    ``host`` column is the non-leading column of the composite primary
+    key ``(segment_id, host)``, therefore the primary key index cannot
+    serve the queries filtering only by it: the segment host mapping
+    updates (agent heartbeats on routed networks) were executing full
+    table scans since 2023.2. If the ``segmenthostmappings`` table has
+    grown large, creating this index may take some time during the
+    upgrade.

@@ -79,6 +79,12 @@ class SegmentHostMapping(model_base.BASEV2):
                            nullable=False)
     host = sa.Column(sa.String(255),
                      primary_key=True,
+                     # NOTE(ralonsoh): "host" is the second column of the
+                     # composite primary key (segment_id, host). The queries
+                     # filtering only by "host" (for example
+                     # "update_segment_host_mapping") cannot use the primary
+                     # key index; a dedicated index is needed.
+                     index=True,
                      nullable=False)
 
     # Add a relationship to the NetworkSegment model in order to instruct
