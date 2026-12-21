@@ -1,0 +1,13 @@
+---
+upgrade:
+  - |
+    Add a covering index on the ``ipamallocations`` table on the
+    ``(ipam_subnet_id, status, ip_address)`` columns. The IPAM DB driver
+    executes, on every automatic IP allocation (port create), a query
+    filtering by subnet and allocation status and reading the IP address
+    of every matching register. The new index satisfies this query with
+    an index-only scan on both MySQL/MariaDB and PostgreSQL, instead of
+    one clustered-index lookup per allocated IP (MySQL) or a full table
+    scan (PostgreSQL, which does not index foreign keys). Benchmarks on
+    MariaDB 11.8 show a 1.2x-2.0x speedup depending on the table size,
+    with the speedup growing as the number of allocated IPs increases.
