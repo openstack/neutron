@@ -1,0 +1,11 @@
+---
+other:
+  - |
+    The DB IPAM driver now fetches only the allocated IP addresses of a
+    subnet, as plain strings, when generating a new free IP, instead of
+    hydrating one ``IpamAllocation`` versioned object per allocated IP
+    address (with the corresponding ``netaddr.IPAddress``
+    conversions). The new query is backed by the covering index
+    ``ix_ipamallocations_subnet_status_ip``, so on large subnets the
+    per-port-create cost drops from one full object hydration per
+    allocated IP to a single index-only scan returning strings.

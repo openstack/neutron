@@ -57,7 +57,6 @@ from neutron.db import models_v2
 from neutron.db import provisioning_blocks
 from neutron.db import securitygroups_db as sg_db
 from neutron.db import segments_db
-from neutron.ipam import driver
 from neutron.objects import base as base_obj
 from neutron.objects import ipam as ipam_obj
 from neutron.objects import network as network_obj
@@ -1217,6 +1216,12 @@ class TestMl2RevivedAgentsBindPorts(Ml2PluginV2TestCase):
 
 class TestMl2PortsV2(test_plugin.TestPortsV2, Ml2PluginV2TestCase):
 
+    @staticmethod
+    def _list_allocations(context, subnet_id,
+                          status=constants.IPAM_ALLOCATION_STATUS_ALLOCATED):
+        return ipam_obj.IpamAllocation.get_objects(
+            context, ipam_subnet_id=subnet_id, status=status)
+
     def test__port_provisioned_with_blocks(self):
         plugin = directory.get_plugin()
         ups = mock.patch.object(plugin, 'update_port_status').start()
@@ -1966,16 +1971,11 @@ class TestMl2PortsV2(test_plugin.TestPortsV2, Ml2PluginV2TestCase):
                               'the specified subnet.',
                               res.json['NeutronError']['message'])
 
-                ipam_driver = driver.Pool.get_instance(None, self.context)
-                ipam_allocator = ipam_driver.get_allocator([cidr])
-                with db_api.CONTEXT_READER.using(self.context):
-                    ipam_subnet = ipam_allocator._driver.get_subnet(
-                        snet['subnet']['id'])
-                    allocations = ipam_subnet.subnet_manager.list_allocations(
-                        self.context)
-                    # There are no leftovers (e.g.: 10.0.10.100) in the
-                    # "IpamAllocation" registers
-                    self.assertEqual([], allocations)
+                allocations = self._list_allocations(
+                    self.context, snet['subnet']['id'])
+                # There are no leftovers (e.g.: 10.0.10.100) in the
+                # "IpamAllocation" registers
+                self.assertEqual([], allocations)
 
     def test_registry_publish_before_after_port_binding(self):
         plugin = directory.get_plugin()

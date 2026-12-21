@@ -14,8 +14,10 @@
 #    under the License.
 
 from neutron_lib import constants as const
+from neutron_lib.db import api as db_api
 from oslo_utils import uuidutils
 
+from neutron.ipam.drivers.neutrondb_ipam import db_models
 from neutron.objects import ipam as ipam_objs
 
 # Database operations for Neutron's DB-backed IPAM driver
@@ -103,16 +105,31 @@ class IpamSubnetManager:
             status=const.IPAM_ALLOCATION_STATUS_ALLOCATED,
             ip_address=ip_address)
 
-    def list_allocations(self, context,
-                         status=const.IPAM_ALLOCATION_STATUS_ALLOCATED):
-        """Return current allocations for the subnet.
+    @db_api.CONTEXT_READER
+    def list_allocations_ip_addresses(
+            self,
+            context,
+            status=const.IPAM_ALLOCATION_STATUS_ALLOCATED,
+    ):
+        """Return the allocated IP addresses of the subnet.
+
+        The IPAM driver needs only the allocated IP addresses of the
+        subnet to calculate the free ones (see
+        ``NeutronDbSubnet._generate_ips``). Returning the values of the
+        ``ip_address`` column, instead of a list of ``IpamAllocation`` OVO
+        objects, avoids hydrating one versioned object per allocated IP
+        address and the double string-to-``netaddr.IPAddress`` conversion
+        (one in the OVO field, one in the caller), on every automatic IP
+        allocation.
 
         :param context: neutron api request context
         :param status: IP allocation status
-        :returns: a list of IpamAllocation OVO objects
+        :returns: a list of allocated IP address of the subnet
         """
-        return ipam_objs.IpamAllocation.get_objects(
-            context, ipam_subnet_id=self._ipam_subnet_id, status=status)
+        return context.session.query(
+            db_models.IpamAllocation.ip_address).filter_by(
+            ipam_subnet_id=self._ipam_subnet_id,
+            status=status).all()
 
     def create_allocation(self, context, ip_address,
                           status=const.IPAM_ALLOCATION_STATUS_ALLOCATED):
