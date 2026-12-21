@@ -56,6 +56,11 @@ class IpamSubnet(model_base.BASEV2, model_base.HasId):
                                            backref='subnet',
                                            lazy="joined",
                                            cascade='delete')
+    __table_args__ = (
+        sa.Index('ix_ipamsubnets_neutron_subnet_id',
+                 'neutron_subnet_id'),
+        model_base.BASEV2.__table_args__,
+    )
 
 
 class IpamAllocation(model_base.BASEV2):
