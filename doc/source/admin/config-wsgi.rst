@@ -172,10 +172,10 @@ executables in addition to the API server:
 * ``neutron-ovn-maintenance-worker``: handles the ML2/OVN database
   maintenance task when that mechanism driver is enabled.
 
-The RPC server will attempt to spawn a number of child processes for handling
-RPC requests. The number of API workers is set to the number of CPU cores,
-further limited by available memory, and the number of RPC workers is set to
-half that number.
+The uWSGI ``processes`` setting controls the number of API workers. The RPC
+server uses the ``[DEFAULT] rpc_workers`` option. If that option is unset,
+Neutron calculates the default RPC worker count from CPU count and available
+memory.
 
 It is strongly recommended that all deployers set these values themselves,
 via the uWSGI ``processes`` and Neutron ``rpc_workers`` configuration

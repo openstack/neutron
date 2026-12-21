@@ -35,7 +35,7 @@ The following table summarizes the Neutron server-side processes:
      - ``neutron-rpc-server`` (spawns ``rpc worker`` and
        ``rpc reports worker`` child processes)
      - When agents require RPC
-     - uWSGI ``processes``; Neutron ``rpc_workers`` and ``rpc_state_report_workers``
+     - Neutron ``rpc_workers`` and ``rpc_state_report_workers``
    * - Periodic
      - ``neutron-periodic-workers`` (runs plugin periodic tasks as threads)
      - With any ML2 mechanism driver and WSGI API
@@ -139,13 +139,10 @@ Configuration reference
 The following ``neutron.conf`` options control worker counts and periodic
 task behavior:
 
-``api_workers``
-  Number of API worker processes. If not set, defaults to the number of CPU
-  cores, capped by available memory.
-
 ``rpc_workers``
-  Number of RPC worker processes. If not set, defaults to half the number of
-  API workers. Set to ``0`` to disable RPC workers entirely.
+  Number of general RPC worker processes. If unset, the default is half the
+  CPU count, capped by available memory, with a minimum of one worker.
+  Set to ``0`` to disable general RPC workers.
 
 ``rpc_state_report_workers``
   Number of RPC worker processes dedicated to agent state reports. Defaults
