@@ -41,7 +41,6 @@ class WaitForChassisCountEvent(event.WaitEvent):
     def __init__(self, expected_count, timeout=10):
         super().__init__(
             (self.ROW_CREATE,), 'Chassis_Private', None, timeout=timeout)
-        self.event_name = 'WaitForChassisCountEvent'
         self.expected_count = expected_count
         self.count = 0
 

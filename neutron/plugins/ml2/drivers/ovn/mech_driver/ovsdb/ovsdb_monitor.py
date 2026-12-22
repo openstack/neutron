@@ -360,7 +360,6 @@ class PortBindingChassisUpdateEvent(row_event.RowEvent):
         events = (self.ROW_UPDATE,)
         super().__init__(
             events, table, None)
-        self.event_name = self.__class__.__name__
 
     @staticmethod
     def is_live_migration(row, old):
@@ -625,7 +624,6 @@ class PortBindingChassisEvent(row_event.RowEvent):
         table = 'Port_Binding'
         events = (self.ROW_UPDATE,)
         super().__init__(events, table, None)
-        self.event_name = 'PortBindingChassisEvent'
 
     def match_fn(self, event, row, old):
         if ovn_const.OVN_ROUTER_NAME_EXT_ID_KEY not in row.external_ids:
@@ -710,7 +708,6 @@ class LogicalSwitchPortCreateEvent(LogicalSwitchPortEvent):
         table = 'Logical_Switch_Port'
         events = (self.ROW_CREATE,)
         super().__init__(events, table, [])
-        self.event_name = 'LogicalSwitchPortCreateEvent'
 
     def run(self, event, row, old):
         if utils.is_lsp_up(row) and utils.is_lsp_enabled(row):
@@ -731,7 +728,6 @@ class LogicalSwitchPortUpdateUpEvent(LogicalSwitchPortEvent):
         events = (self.ROW_UPDATE,)
         super().__init__(
             events, table, None)
-        self.event_name = 'LogicalSwitchPortUpdateUpEvent'
 
     def match_fn(self, event, row, old):
         if not super().match_fn(event, row, old):
@@ -765,7 +761,6 @@ class LogicalSwitchPortUpdateDownEvent(LogicalSwitchPortEvent):
         events = (self.ROW_UPDATE,)
         super().__init__(
             events, table, None)
-        self.event_name = 'LogicalSwitchPortUpdateDownEvent'
 
     def match_fn(self, event, row, old):
         if not super().match_fn(event, row, old):
@@ -796,7 +791,6 @@ class LogicalSwitchPortUpdateLogicalRouterPortEvent(LogicalSwitchPortEvent):
         table = 'Logical_Switch_Port'
         events = (self.ROW_UPDATE,)
         super().__init__(events, table, None)
-        self.event_name = 'LogicalSwitchPortUpdateLogicalRouterPortEvent'
         self.l3_plugin = directory.get_plugin(constants.L3)
 
     def match_fn(self, event, row, old):
@@ -862,7 +856,6 @@ class PortBindingUpdateVirtualPortsEvent(LogicalSwitchPortEvent):
         table = 'Port_Binding'
         events = (self.ROW_UPDATE, self.ROW_DELETE)
         super().__init__(events, table, None)
-        self.event_name = 'PortBindingUpdateVirtualPortsEvent'
 
     def match_fn(self, event, row, old):
         if not super().match_fn(event, row, old):
@@ -930,7 +923,6 @@ class FIPAddDeleteEvent(row_event.RowEvent):
         events = (self.ROW_CREATE, self.ROW_UPDATE, self.ROW_DELETE)
         super().__init__(
             events, table, (('type', '=', 'dnat_and_snat'),))
-        self.event_name = 'FIPAddDeleteEvent'
 
     def match_fn(self, event, row, old=None):
         if not super().match_fn(event, row, old):
@@ -1035,7 +1027,6 @@ class FIPAddExternalMacEvent(row_event.RowEvent):
         events = (self.ROW_CREATE,)
         super().__init__(
             events, table, (('type', '=', 'dnat_and_snat'),))
-        self.event_name = 'FIPAddExternalMacEvent'
 
     def match_fn(self, event, row, old=None):
         if (not super().match_fn(event, row, old) or

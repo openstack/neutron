@@ -34,8 +34,6 @@ LOG = logging.getLogger(__name__)
 
 
 class WaitForPortGroupDropEvent(event.WaitEvent):
-    event_name = 'WaitForPortGroupDropEvent'
-
     def __init__(self):
         table = 'Port_Group'
         events = (self.ROW_CREATE, self.ROW_UPDATE)
@@ -44,8 +42,6 @@ class WaitForPortGroupDropEvent(event.WaitEvent):
 
 
 class WaitForChassisCreate(event.WaitEvent):
-    event_name = 'WaitForChassisCreate'
-
     def __init__(self, hostname):
         table = 'Chassis'
         events = (self.ROW_CREATE, )

@@ -66,7 +66,6 @@ class BridgeCreateEvent(idl_event.RowEvent):
         table = 'Bridge'
         super().__init__((self.ROW_CREATE, ),
                          table, None)
-        self.event_name = 'BridgeCreateEvent'
 
     def run(self, event, row, old):
         LOG.debug('%s, bridge name: %s', self.event_name, row.name)

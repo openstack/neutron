@@ -34,8 +34,6 @@ from neutron.tests.functional.services import bgp as bgp_base
 
 
 class WaitForChassisBGPBridgesEvent(event.WaitEvent):
-    event_name = 'WaitForChassisBGPBridgesEvent'
-
     def __init__(self, chassis_name, expected_bridges):
         table = 'Chassis_Private'
         events = (self.ROW_UPDATE,)
@@ -53,8 +51,6 @@ class WaitForChassisBGPBridgesEvent(event.WaitEvent):
 
 
 class WaitForOVSExtIdEvent(event.WaitEvent):
-    event_name = 'WaitForOVSExtIdEvent'
-
     def __init__(self, key, expected_mappings):
         table = 'Open_vSwitch'
         events = (self.ROW_CREATE, self.ROW_UPDATE,)

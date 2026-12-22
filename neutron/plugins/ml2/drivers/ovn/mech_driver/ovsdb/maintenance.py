@@ -238,7 +238,6 @@ class OVNNBDBReconnectionEvent(row_event.RowEvent):
         table = 'Connection'
         events = (self.ROW_CREATE,)
         super().__init__(events, table, None)
-        self.event_name = self.__class__.__name__
 
     def run(self, event, row, old):
         curr_version = self.driver.get_ovn_nbdb_version()

@@ -68,10 +68,6 @@ class BGPReconcilerResourceEvent(row_event.RowEvent):
         super().__init__(self.EVENTS, self.TABLE, None)
         self.reconciler = reconciler
 
-    @property
-    def event_name(self):
-        return self.__class__.__name__
-
     def run(self, event, row, old):
         self.reconciler.reconcile(_event_to_action[event], self.RESOURCE, row)
 

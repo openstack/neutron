@@ -152,7 +152,6 @@ class _PortBindingChassisEvent(row_event.RowEvent):
         self.ovs_idl = self.ovn_agent.ovs_idl
         table = 'Port_Binding'
         super().__init__(events, table, None)
-        self.event_name = self.__class__.__name__
 
     def run(self, event, row, old):
         pass

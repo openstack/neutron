@@ -101,7 +101,6 @@ class OvsBridgeMappingsUpdatedEvent(row_event.RowEvent):
         self.ovn_agent = ovn_agent
         events = (self.ROW_CREATE, self.ROW_UPDATE)
         super().__init__(events, 'Open_vSwitch', None)
-        self.event_name = self.__class__.__name__
 
     @property
     def extension(self):

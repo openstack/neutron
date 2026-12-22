@@ -100,7 +100,6 @@ class PortBindingEvent(extension_manager.OVNExtensionEvent,
         super().__init__((self.__class__.EVENT,), table, None,
                          extension_name='metadata')
         self._agent = agent
-        self.event_name = self.__class__.__name__
         self._log_msg = (
             "PortBindingEvent matched for logical port %s and network %s")
 
@@ -726,7 +725,6 @@ class ChassisPrivateCreateEvent(extension_manager.OVNExtensionEvent,
                          extension_name='metadata')
         self._agent = ovn_agent
         self.conditions = (('name', '=', self._agent.chassis),)
-        self.event_name = self.__class__.__name__
 
     def run(self, event, row, old):
         if self._first_time:

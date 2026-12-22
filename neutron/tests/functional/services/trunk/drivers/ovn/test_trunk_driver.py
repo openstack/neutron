@@ -44,8 +44,6 @@ class WaitForPortBindingCreateEvent(event.WaitEvent):
 
 
 class WaitForLSPSubportEvent(event.WaitEvent):
-    event_name = 'WaitForLSPSubportEvent'
-
     def __init__(self, port_id):
         table = 'Logical_Switch_Port'
         events = (self.ROW_UPDATE, self.ROW_CREATE)

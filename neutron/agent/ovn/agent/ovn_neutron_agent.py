@@ -43,7 +43,6 @@ class SbGlobalUpdateEvent(row_event.RowEvent):
         table = 'SB_Global'
         events = (self.ROW_UPDATE, )
         super().__init__(events, table, None)
-        self.event_name = self.__class__.__name__
         self._first_run = True
 
     def run(self, event, row, old):
@@ -82,7 +81,6 @@ class ChassisPrivateCreateEvent(row_event.RowEvent):
         events = (self.ROW_CREATE,)
         super().__init__(events, 'Chassis_Private', None)
         self.conditions = (('name', '=', self.ovn_agent.chassis),)
-        self.event_name = self.__class__.__name__
 
     def run(self, event, row, old):
         if self._first_time:

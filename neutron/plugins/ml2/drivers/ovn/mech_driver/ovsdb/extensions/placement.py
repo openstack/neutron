@@ -117,7 +117,6 @@ class ChassisBandwidthConfigEvent(row_event.RowEvent):
         table = 'Chassis'
         events = (self.ROW_CREATE, self.ROW_UPDATE)
         super().__init__(events, table, None)
-        self.event_name = 'ChassisBandwidthConfigEvent'
 
     @property
     def placement_extension(self):
