@@ -17,7 +17,9 @@ import netaddr
 from neutron_lib import constants
 
 
-def check_subnet_ip(cidr, ip_address, port_owner=''):
+def check_subnet_ip(cidr: str | netaddr.IPNetwork,
+                    ip_address: str | netaddr.IPAddress,
+                    port_owner: str = '') -> bool:
     """Validate that the IP address is on the subnet."""
     ip = netaddr.IPAddress(ip_address)
     net = netaddr.IPNetwork(cidr)
@@ -33,7 +35,9 @@ def check_subnet_ip(cidr, ip_address, port_owner=''):
          ip != net.network) and ip in net)
 
 
-def check_gateway_invalid_in_subnet(cidr, gateway):
+def check_gateway_invalid_in_subnet(
+        cidr: str | netaddr.IPNetwork,
+        gateway: str | netaddr.IPAddress) -> bool:
     """Check whether the gw IP address is invalid on the subnet."""
     ip = netaddr.IPAddress(gateway)
     net = netaddr.IPNetwork(cidr)
@@ -47,7 +51,9 @@ def check_gateway_invalid_in_subnet(cidr, gateway):
              ip in (net.network, net[-1])))
 
 
-def generate_pools(cidr, gateway_ip):
+def generate_pools(
+        cidr: str | netaddr.IPNetwork,
+        gateway_ip: str | netaddr.IPAddress | None) -> list[netaddr.IPRange]:
     """Create IP allocation pools for a specified subnet
 
     The Neutron API defines a subnet's allocation pools as a list of
