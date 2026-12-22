@@ -215,7 +215,12 @@ class SecurityGroupDbMixin(
 
         try:
             with db_api.CONTEXT_READER.using(context):
-                sg = self._get_security_group(context, id, fields=fields)
+                sg_fields = (
+                    ['rules' if f == 'security_group_rules' else f
+                     for f in fields]
+                    if fields else fields
+                )
+                sg = self._get_security_group(context, id, fields=sg_fields)
                 ret = self._make_security_group_dict(context, sg, fields)
 
         finally:
