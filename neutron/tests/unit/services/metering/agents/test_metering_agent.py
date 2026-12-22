@@ -20,6 +20,7 @@ from oslo_utils import fixture as utils_fixture
 from oslo_utils import timeutils
 from oslo_utils import uuidutils
 
+from neutron.conf.agent import common as agent_config
 from neutron.conf.services import metering_agent as metering_agent_config
 from neutron.services.metering.agents import metering_agent
 from neutron.tests import base
@@ -72,7 +73,7 @@ class TestMeteringOperations(base.BaseTestCase):
 
         loopingcall_patch = mock.patch(
             'oslo_service.loopingcall.FixedIntervalLoopingCall')
-        loopingcall_patch.start()
+        self.loopingcall = loopingcall_patch.start()
 
         self.agent = metering_agent.MeteringAgent('my agent', cfg.CONF)
         self.driver = self.agent.metering_driver
@@ -235,6 +236,14 @@ class TestMeteringOperations(base.BaseTestCase):
         expected_info.update({'bytes': 2, 'pkts': 2, 'time': 1,
                               'last_update': 2})
         self._test_add_metering_info(expected_info, 2)
+
+    @mock.patch.object(metering_agent.agent_rpc, 'PluginReportStateAPI')
+    def test_init_host_with_state_report_starts_metering_loop(self, _):
+        agent_config.register_agent_state_opts_helper(cfg.CONF)
+        agent = metering_agent.MeteringAgentWithStateReport('my agent',
+                                                            cfg.CONF)
+        agent.init_host()
+        self.loopingcall.assert_any_call(f=agent._metering_loop)
 
     def test_metering_agent_host_value(self):
         expected_host = 'my agent'

@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The ``neutron-metering-agent`` now starts its metering loop again. Since
+    the removal of eventlet, the agent did not collect traffic counters or
+    send ``l3.meter`` notifications.
+    For more information, see bug `2193832
+    <https://bugs.launchpad.net/neutron/+bug/2193832>`_.
