@@ -54,11 +54,13 @@ class SecurityGroupPortBinding(model_base.BASEV2):
                                   primary_key=True)
     revises_on_change = ('ports', )
     # Add a relationship to the Port model in order to instruct SQLAlchemy to
-    # eagerly load security group bindings
+    # eagerly load security group bindings. NOTE: ``selectin`` is used to
+    # avoid the cartesian product between the port security group bindings
+    # and the port bindings, both one-to-many relationships.
     ports = orm.relationship(
         models_v2.Port, load_on_pending=True,
         backref=orm.backref("security_groups",
-                            lazy='joined', cascade='delete'))
+                            lazy='selectin', cascade='delete'))
 
 
 class SecurityGroupRule(standard_attr.HasStandardAttributes, model_base.BASEV2,

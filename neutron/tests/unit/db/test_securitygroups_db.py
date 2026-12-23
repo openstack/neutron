@@ -25,6 +25,7 @@ import sqlalchemy
 import testtools
 
 from neutron.common import _constants as const
+from neutron.db import models_v2
 from neutron.db import securitygroups_db
 from neutron.extensions import security_groups_default_rules as \
     ext_sg_default_rules
@@ -819,3 +820,28 @@ class SecurityGroupDbMixinTestCase(testlib_api.SqlTestCase):
                 ext_sg_default_rules.DefaultSecurityGroupRuleExists,
                 self.mixin._check_for_duplicate_default_rules,
                 context, [rule_dict])
+
+
+class TestPortOrmCollectionLoadingStrategy(testlib_api.SqlTestCase):
+    """The ``Port.port_bindings`` and ``Port.security_groups``
+    relationships are one-to-many collections and must not be loaded
+    with a joined eager load: two joined collections in the same query
+    produce a cartesian product, multiplying the rows returned by any
+    ``Port`` query by ``len(port_bindings) * len(security_groups)``.
+    See bug 2081087 for the performance impact.
+    """
+
+    def _test_collection_loaded_with_selectin(self, relationship):
+        mapper = sqlalchemy.inspect(models_v2.Port)
+        relationship = mapper.relationships[relationship]
+        self.assertEqual(
+            'selectin', relationship.lazy,
+            'The ``Port.%s`` relationship must be loaded with '
+            '"selectin": two joined one-to-many collections in the same '
+            'query create a cartesian product of rows' % relationship.key)
+
+    def test_port_security_group_bindings_not_joined(self):
+        self._test_collection_loaded_with_selectin('security_groups')
+
+    def test_port_bindings_not_joined(self):
+        self._test_collection_loaded_with_selectin('port_bindings')

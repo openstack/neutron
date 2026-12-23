@@ -54,12 +54,14 @@ class PortBinding(model_base.BASEV2):
                        server_default=constants.ACTIVE)
 
     # Add a relationship to the Port model in order to instruct SQLAlchemy to
-    # eagerly load port bindings
+    # eagerly load port bindings. NOTE: ``selectin`` is used to avoid the
+    # cartesian product between the port bindings and the port security
+    # group bindings, both one-to-many relationships.
     port = orm.relationship(
         models_v2.Port,
         load_on_pending=True,
         backref=orm.backref("port_bindings",
-                            lazy='joined',
+                            lazy='selectin',
                             cascade='delete'))
     revises_on_change = ('port', )
 
