@@ -154,6 +154,17 @@ class IptablesDriverTestCase(base.BaseTestCase):
         self.metering = iptables_driver.IptablesMeteringDriver('metering',
                                                                cfg.CONF)
 
+    def test_apply_after_failed_apply(self):
+        routers = TEST_ROUTERS[:1]
+        self.namespace_exists.return_value = True
+        self.iptables_inst.apply.side_effect = [RuntimeError, None]
+
+        self.assertRaises(RuntimeError, self.metering.add_metering_label,
+                          None, routers)
+        self.metering.update_metering_label_rules(None, routers)
+
+        self.assertEqual(2, self.iptables_inst.apply.call_count)
+
     def test_create_stateless_iptables_manager(self):
         routers = TEST_ROUTERS[:1]
         self.namespace_exists.return_value = True
