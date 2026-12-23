@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    With the ML2/OVN driver, updating other columns of a Logical_Switch_Port
+    no longer resets its ``tag_request``. Enabling DHCP on a subnet, or the
+    DB sync and maintenance fixing the DHCP options of its ports, cleared the
+    ``tag_request`` of the trunk subports on it; since OVN 26.03.2, ovn-northd
+    then clears their ``tag`` and the subports lost their VLAN until their next
+    update. For more information, see bug
+    `2193445 <https://bugs.launchpad.net/neutron/+bug/2193445>`_.

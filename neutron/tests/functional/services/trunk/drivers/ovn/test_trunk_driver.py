@@ -22,6 +22,7 @@ from oslo_utils import uuidutils
 from ovsdbapp.backend.ovs_idl import event
 
 from neutron.common.ovn import constants as ovn_const
+from neutron.common import utils as n_utils
 from neutron.services.trunk import plugin as trunk_plugin
 from neutron.tests.functional import base
 
@@ -109,6 +110,9 @@ class TestOVNTrunkDriver(base.TestOVNFunctionalBase):
                                        })
         return ovn_trunk_info
 
+    def _lsp(self, port_id):
+        return self.nb_api.lookup('Logical_Switch_Port', port_id)
+
     def _verify_trunk_info(self, trunk, has_items):
         ovn_subports_info = self._get_ovn_trunk_info()
         neutron_subports_info = []
@@ -139,6 +143,30 @@ class TestOVNTrunkDriver(base.TestOVNFunctionalBase):
         with self.subport() as subport:
             with self.trunk([subport]) as trunk:
                 self._verify_trunk_info(trunk, has_items=True)
+
+    def test_subport_keeps_tag_request_when_dhcp_is_enabled(self):
+        # Enabling DHCP on a subnet sets the DHCP options of each of its
+        # ports. That must not clear the tag_request of a trunk subport:
+        # ovn-northd would then clear its tag and the subport would lose
+        # its VLAN.
+        with self.network() as network:
+            with self.subnet(network=network, enable_dhcp=False) as subnet:
+                with self.port(subnet=subnet) as port:
+                    port_id = port['port']['id']
+                    sub_port = {'segmentation_type': 'vlan',
+                                'segmentation_id': 1000,
+                                'port_id': port_id}
+                    with self.trunk([sub_port]):
+                        n_utils.wait_until_true(
+                            lambda: self._lsp(port_id).tag_request == [1000],
+                            timeout=10)
+                        self._update('subnets', subnet['subnet']['id'],
+                                     {'subnet': {'enable_dhcp': True}})
+                        n_utils.wait_until_true(
+                            lambda: self._lsp(port_id).dhcpv4_options,
+                            timeout=10)
+                        self.assertEqual([1000],
+                                         self._lsp(port_id).tag_request)
 
     def test_subport_add(self):
         with self.subport() as subport:
