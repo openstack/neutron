@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    The iptables metering driver now applies later changes to a router after
+    one failed iptables apply. Before, a single failure, such as an
+    ``iptables-restore`` error, stopped all later metering rule changes on
+    that router from being applied.
+    For more information, see bug `2193847
+    <https://bugs.launchpad.net/neutron/+bug/2193847>`_.
