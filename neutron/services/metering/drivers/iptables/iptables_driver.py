@@ -56,8 +56,8 @@ class IptablesManagerTransaction:
     def __exit__(self, type, value, traceback):
         transaction = self.__transactions.get(self.im)
         if transaction == 1:
-            self.im.apply()
             del self.__transactions[self.im]
+            self.im.apply()
         else:
             transaction -= 1
             self.__transactions[self.im] = transaction
