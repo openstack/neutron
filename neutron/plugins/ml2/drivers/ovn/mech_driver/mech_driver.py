@@ -64,6 +64,7 @@ from neutron.db import segments_db
 from neutron.extensions import securitygroup as ext_sg
 from neutron.objects import router
 from neutron.plugins.ml2 import db as ml2_db
+from neutron.plugins.ml2.drivers.ovn.agent import neutron_agent as n_agent
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.extensions \
     import placement as placement_ext
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import impl_idl_ovn
@@ -294,6 +295,9 @@ class OVNMechanismDriver(api.MechanismDriver):
                            resources.ALLOWED_ADDRESS_PAIR,
                            events.BEFORE_CREATE)
         registry.subscribe(self._delete_agent_chassis,
+                           resources.AGENT,
+                           events.AFTER_DELETE)
+        registry.subscribe(self._delete_agent_chassis_private_keys,
                            resources.AGENT,
                            events.AFTER_DELETE)
 
@@ -793,6 +797,46 @@ class OVNMechanismDriver(api.MechanismDriver):
             LOG.warning('The OVN SB "Chassis" register %s of the OVN '
                         'controller agent %s does not exist', chassis_name,
                         agent_id)
+
+    def _delete_agent_chassis_private_keys(self, resource, event, trigger,
+                                           payload):
+        """Remove the "Chassis_Private" keys of a deleted dead OVN agent.
+
+        The OVN agents other than the OVN controller agents (e.g.: the OVN
+        Neutron agent or any agent defined by other projects) store their
+        state in the "external_ids" column of the "Chassis_Private" register,
+        shared with the OVN controller agent of the chassis. If these keys
+        are not removed, the deleted agent is created again when the Neutron
+        server restarts or the OVN SB IDL reconnects. The keys are defined by
+        the agent class, registered in ``NeutronAgent.types``.
+
+        Only the keys of a dead agent are removed. If the agent is alive, it
+        will report its state again in the next heartbeat and the agent will
+        be created again.
+        """
+        agent = payload.states[0]
+        agent_cls = n_agent.NeutronAgent.types.get(agent.agent_type)
+        if not agent_cls or not agent_cls.chassis_private_keys:
+            return
+        agent_id = payload.resource_id
+        if agent.is_active:
+            LOG.debug('The %s %s is alive, its "Chassis_Private" keys are '
+                      'not removed', agent.agent_type, agent_id)
+            return
+        rows = self.sb_ovn.db_list_rows('Chassis_Private').execute(
+            check_error=True)
+        found = False
+        for row in rows:
+            if agent_cls.id_from_chassis_private(row) != agent_id:
+                continue
+            found = True
+            self.sb_ovn.db_remove(
+                'Chassis_Private', row.name, 'external_ids',
+                *agent_cls.chassis_private_keys,
+                if_exists=True).execute(check_error=True)
+        if not found:
+            LOG.debug('No OVN SB "Chassis_Private" register found for '
+                      '%s %s', agent.agent_type, agent_id)
 
     def create_network_precommit(self, context):
         """Allocate resources for a new network.

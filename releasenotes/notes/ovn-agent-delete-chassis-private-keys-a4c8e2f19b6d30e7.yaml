@@ -1,0 +1,21 @@
+---
+fixes:
+  - |
+    [OVN] Deleting a dead non-controller OVN agent (such as the
+    ``OVN Neutron agent``, or any other ``NeutronAgent`` subclass) now
+    removes its ``chassis_private_keys`` from the host's OVN Southbound
+    ``Chassis_Private.external_ids`` while leaving the shared ``Chassis``
+    and ``Chassis_Private`` registers intact. Previously, those keys
+    remained in ``Chassis_Private.external_ids`` and the deleted dead
+    agent was recreated when ``neutron-server`` restarted or the OVN SB
+    IDL reconnected. Live agents keep their keys so they are recreated on
+    their next heartbeat. For more information, see bug
+    `2193870 <https://bugs.launchpad.net/neutron/+bug/2193870>`_.
+upgrade:
+  - |
+    [OVN] Every subclass of ``NeutronAgent`` (in
+    ``neutron.plugins.ml2.drivers.ovn.agent.neutron_agent``) must now
+    define the ``chassis_private_keys`` class attribute (a tuple, list,
+    or set of ``Chassis_Private.external_ids`` keys owned by the agent,
+    or ``()`` if none). Subclasses that omit it or define an invalid type
+    raise ``TypeError`` at class definition time.

@@ -516,13 +516,17 @@ class ChassisAgentWriteEvent(ChassisAgentEvent):
     events = (row_event.RowEvent.ROW_CREATE, row_event.RowEvent.ROW_UPDATE)
 
     def match_fn(self, event, row, old=None):
-        # On updates to Chassis_Private because the Chassis has been deleted,
-        # don't update the agent. We use chassis_private.chassis to return
-        # data about the agent. The second condition matches either a normal
-        # nb_cfg update or a chassis reference being restored.
+        # On events for Chassis_Private without a Chassis (the Chassis has
+        # been deleted), don't create or update the agent. We use
+        # chassis_private.chassis to return data about the agent, and an
+        # orphaned row would otherwise collide with an existing agent ID under
+        # DeletedChassis.hostname or revive a dead agent. On updates, match
+        # either a normal nb_cfg update or a chassis reference being restored.
+        if not getattr(row, 'chassis', None):
+            return False
         return (event == self.ROW_CREATE or
-                (row.chassis and (hasattr(old, 'nb_cfg') or
-                 (hasattr(old, 'chassis') and not old.chassis))))
+                hasattr(old, 'nb_cfg') or
+                (hasattr(old, 'chassis') and not old.chassis))
 
     def run(self, event, row, old):
         agent = n_agent.ControllerAgent(row)
@@ -576,14 +580,15 @@ class ChassisOVNAgentWriteEvent(ChassisAgentEvent):
         if not self.agent_id(row):
             # Don't create a cached object with an agent_id of 'None'
             return False
-        if event == self.ROW_CREATE:
-            return True
 
-        # On updates to Chassis_Private because the Chassis has been
-        # deleted, don't update the agent. We use
+        # On events for Chassis_Private without a Chassis (the Chassis has
+        # been deleted), don't create or update the agent. We use
         # chassis_private.chassis to return data about the agent.
         if not getattr(row, 'chassis', None):
             return False
+
+        if event == self.ROW_CREATE:
+            return True
 
         # Check if both rows have external_ids before comparing nb_cfg
         if not (hasattr(old, 'external_ids') and row.external_ids):

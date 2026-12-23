@@ -1420,11 +1420,20 @@ class TestChassisOVNAgentWriteEvent(base.BaseTestCase):
         self.assertFalse(self.event.match_fn(self.event.ROW_CREATE, row))
 
     def test_match_fn_create_event(self):
-        # Should match CREATE events with valid agent ID
+        # Should match CREATE events with valid agent ID and chassis
         row = self.ovsdb_row(
             attrs={'external_ids': {
-                ovn_const.OVN_AGENT_NEUTRON_ID_KEY: 'neutron-123'}})
+                ovn_const.OVN_AGENT_NEUTRON_ID_KEY: 'neutron-123'},
+                   'chassis': ['chassis-1']})
         self.assertTrue(self.event.match_fn(self.event.ROW_CREATE, row))
+
+    def test_match_fn_create_no_chassis(self):
+        # Should not match CREATE events for orphaned Chassis_Private rows
+        row = self.ovsdb_row(
+            attrs={'external_ids': {
+                ovn_const.OVN_AGENT_NEUTRON_ID_KEY: 'neutron-123'},
+                   'chassis': []})
+        self.assertFalse(self.event.match_fn(self.event.ROW_CREATE, row))
 
     def test_match_fn_update_no_chassis(self):
         # Should not match UPDATE events if no chassis
@@ -1504,6 +1513,29 @@ class TestChassisAgentEvents(base.BaseTestCase):
                    'other_config': {}})
         return fakes.FakeOvsdbRow.create_one_ovsdb_row(
             attrs={'name': name, 'chassis': [chassis], 'external_ids': {}})
+
+    def test_agent_write_event_match_fn(self):
+        event = ovsdb_monitor.ChassisAgentWriteEvent(self.driver)
+        chassis_row = self._make_chassis_private('compute-0')
+        orphan_row = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': 'compute-0', 'chassis': [], 'external_ids': {}})
+
+        self.assertTrue(event.match_fn(event.ROW_CREATE, chassis_row))
+        self.assertFalse(event.match_fn(event.ROW_CREATE, orphan_row))
+
+        old_nb_cfg = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'nb_cfg': 0})
+        self.assertTrue(
+            event.match_fn(event.ROW_UPDATE, chassis_row, old_nb_cfg))
+        self.assertFalse(
+            event.match_fn(event.ROW_UPDATE, orphan_row, old_nb_cfg))
+
+        old_empty_chassis = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'chassis': []})
+        self.assertTrue(
+            event.match_fn(event.ROW_UPDATE, chassis_row, old_empty_chassis))
+        self.assertFalse(
+            event.match_fn(event.ROW_UPDATE, orphan_row, old_empty_chassis))
 
     def test_agent_write_event(self):
         event = ovsdb_monitor.ChassisAgentWriteEvent(self.driver)

@@ -27,6 +27,7 @@ from neutron_lib.api.definitions import portbindings
 from neutron_lib.api.definitions import qinq as qinq_apidef
 from neutron_lib.api.definitions import vlantransparent as vlan_apidef
 from neutron_lib import constants
+from neutron_lib import context as n_context
 from neutron_lib.db import api as db_api
 from neutron_lib.exceptions import agent as agent_exc
 from oslo_config import cfg
@@ -1552,6 +1553,118 @@ class TestAgentApi(base.TestOVNFunctionalBase):
         # The deleted agent must not be created again.
         self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
                           self.context, controller_id)
+
+    def _create_ovn_neutron_agent(self):
+        neutron_agent_id = uuidutils.generate_uuid()
+        self.sb_api.db_set(
+            'Chassis_Private', self.chassis,
+            ('external_ids', {
+                ovn_const.OVN_AGENT_NEUTRON_ID_KEY: neutron_agent_id,
+                ovn_const.OVN_AGENT_NEUTRON_SB_CFG_KEY: '1',
+                ovn_const.OVN_AGENT_NEUTRON_DESC_KEY: 'ovn-agent-desc',
+                ovn_const.OVN_AGENT_OVN_BRIDGE: 'br-int',
+                ovn_const.OVN_AGENT_DESC_KEY: 'controller-desc',
+            })).execute(check_error=True)
+
+        n_utils.wait_until_true(
+            lambda: bool(self.plugin.get_agents(
+                n_context.get_admin_context(),
+                filters={'id': [neutron_agent_id]})),
+            timeout=10)
+        return neutron_agent_id
+
+    def _test_agent_delete_ovn_neutron_agent(self, orphaned=False):
+        controller_id = self.agent_types[ovn_const.OVN_CONTROLLER_AGENT]
+        neutron_agent_id = self._create_ovn_neutron_agent()
+
+        # Mark the OVN Neutron agent as dead before deleting it.
+        self.plugin.update_agent(
+            n_context.get_admin_context(), neutron_agent_id,
+            {'agent': {'heartbeat_timestamp': datetime.datetime.min}})
+        self.assertFalse(self.plugin.get_agent(
+            n_context.get_admin_context(), neutron_agent_id)['alive'])
+
+        if orphaned:
+            self.sb_api.db_destroy('Chassis', self.chassis).execute(
+                check_error=True)
+            n_utils.wait_until_true(
+                lambda: not self.sb_api.lookup(
+                    'Chassis_Private', self.chassis).chassis,
+                timeout=10)
+
+        # Deleting a dead OVN Neutron agent removes only its own keys from
+        # Chassis_Private.external_ids and leaves the Chassis, Chassis_Private,
+        # unrelated keys and OVN controller agent intact.
+        self.plugin.delete_agent(n_context.get_admin_context(),
+                                 neutron_agent_id)
+        self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
+                          n_context.get_admin_context(), neutron_agent_id)
+        self.assertTrue(self.plugin.get_agent(
+            n_context.get_admin_context(), controller_id))
+
+        if not orphaned:
+            self._check_chassis_registers(present=True)
+        ch_private = self.sb_api.lookup('Chassis_Private', self.chassis,
+                                        default=None)
+        self.assertIsNotNone(ch_private)
+        for key in ovn_const.OVN_AGENT_NEUTRON_KEYS:
+            self.assertNotIn(key, ch_private.external_ids)
+        self.assertEqual(
+            'br-int',
+            ch_private.external_ids.get(ovn_const.OVN_AGENT_OVN_BRIDGE))
+        self.assertEqual(
+            'controller-desc',
+            ch_private.external_ids.get(ovn_const.OVN_AGENT_DESC_KEY))
+
+        # Restart the Neutron server: the IDLs reconnect and receive the
+        # OVN SB database content again.
+        with mock.patch.object(self.mech_driver, '_init_hash_ring'):
+            self.restart(delete_dbs=False)
+
+        # Add a new chassis and wait for its agent so all initial
+        # Chassis_Private ROW_CREATE events from the restart are processed.
+        self.add_fake_chassis(n_utils.get_rand_name(prefix='testhost-'),
+                              wait_for_agent=True)
+
+        # The deleted OVN Neutron agent must not be created again, while the
+        # OVN controller agent remains present.
+        self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
+                          n_context.get_admin_context(), neutron_agent_id)
+        self.assertTrue(self.plugin.get_agent(
+            n_context.get_admin_context(), controller_id))
+
+    def test_agent_delete_ovn_neutron_agent(self):
+        self._test_agent_delete_ovn_neutron_agent(orphaned=False)
+
+    def test_agent_delete_ovn_neutron_agent_orphaned_chassis_private(self):
+        self._test_agent_delete_ovn_neutron_agent(orphaned=True)
+
+    def test_agent_delete_ovn_neutron_agent_alive(self):
+        neutron_agent_id = self._create_ovn_neutron_agent()
+        self.assertTrue(self.plugin.get_agent(
+            n_context.get_admin_context(), neutron_agent_id)['alive'])
+
+        # Deleting a live OVN Neutron agent keeps its Chassis_Private keys so
+        # it is recreated on its next heartbeat.
+        self.plugin.delete_agent(n_context.get_admin_context(),
+                                 neutron_agent_id)
+        self.assertRaises(agent_exc.AgentNotFound, self.plugin.get_agent,
+                          n_context.get_admin_context(), neutron_agent_id)
+        self._check_chassis_registers(present=True)
+        ch_private = self.sb_api.lookup('Chassis_Private', self.chassis)
+        for key in ovn_const.OVN_AGENT_NEUTRON_KEYS:
+            self.assertIn(key, ch_private.external_ids)
+
+        # Simulate the next heartbeat from the running agent.
+        self.sb_api.db_set(
+            'Chassis_Private', self.chassis,
+            ('external_ids', {ovn_const.OVN_AGENT_NEUTRON_SB_CFG_KEY: '2'}),
+        ).execute(check_error=True)
+        n_utils.wait_until_true(
+            lambda: bool(self.plugin.get_agents(
+                n_context.get_admin_context(),
+                filters={'id': [neutron_agent_id]})),
+            timeout=10)
 
 
 class _TestRouter(base.TestOVNFunctionalBase):
