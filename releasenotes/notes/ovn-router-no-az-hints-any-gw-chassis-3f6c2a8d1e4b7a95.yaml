@@ -1,0 +1,25 @@
+---
+fixes:
+  - |
+    ML2/OVN routers without availability zone hints, and with no
+    ``default_availability_zones`` configured, can now be hosted on any
+    gateway chassis when their external gateway network is tunnelled
+    (no provider physical network). Before, the router
+    ``HA_Chassis_Group`` only accepted the gateway chassis that do not
+    belong to any availability zone. If all gateway chassis belonged to
+    an availability zone, the router gateway port was not hosted. This
+    is now consistent with the routers with a VLAN or flat external
+    gateway network. The same applies to the unified network
+    ``HA_Chassis_Group`` linked to a router, which follows the router
+    gateway chassis when the network has no availability zone hints.
+    For more information, see bug
+    `2174718 <https://bugs.launchpad.net/neutron/+bug/2174718>`_.
+upgrade:
+  - |
+    ML2/OVN router ``HA_Chassis_Group`` registers that were left empty
+    because of the fixed bug are not updated on upgrade. The gateway port
+    is hosted again once the router ``HA_Chassis_Group`` is synchronized,
+    which happens on a new gateway ``Chassis`` creation, on a router
+    availability zone hint update, or when the router gateway port is
+    re-created. For more information, see bug
+    `2174718 <https://bugs.launchpad.net/neutron/+bug/2174718>`_.

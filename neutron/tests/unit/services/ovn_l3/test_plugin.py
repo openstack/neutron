@@ -2783,20 +2783,30 @@ class BaseTestOVNL3RouterPluginMixin:
             gw_chassis, ['az1'], old_az_hints=['az0'])
         self.mock_candidates.assert_not_called()
 
-    def test_validate_router_az_update_tunnelled_clear_hints_no_candidates(
+    def test_validate_router_az_update_tunnelled_clear_hints_az_chassis(
             self):
-        """Tunnelled GW: clearing the hints with only AZ chassis is rejected.
+        """Tunnelled GW: clearing hints is allowed when GW chassis exist.
 
-        Without AZ hints, the router HA_Chassis_Group only accepts the
-        gateway chassis without any AZ.
+        Without AZ hints a router HA_Chassis_Group may use any gateway
+        chassis, including those that belong to an availability zone.
         """
         gw_chassis = [fake_resources.FakeChassis.create(
             az_list=['az0'], chassis_as_gw=True)]
 
+        self._validate_router_az_update_tunnelled(
+            gw_chassis, [], old_az_hints=['az0'])
+
+    def test_validate_router_az_update_tunnelled_clear_hints_no_candidates(
+            self):
+        """Tunnelled GW: clearing the hints without gateway chassis fails.
+
+        There is no gateway chassis at all, so the router HA_Chassis_Group
+        would be left empty, regardless of the AZs.
+        """
         exc = self.assertRaises(
             ovn_exc.NoTunnelledGatewayChassisCandidates,
             self._validate_router_az_update_tunnelled,
-            gw_chassis, [], old_az_hints=['az0'])
+            [], [], old_az_hints=['az0'])
         self.assertIn('none', str(exc))
 
     def test_validate_router_az_update_tunnelled_clear_hints(self):

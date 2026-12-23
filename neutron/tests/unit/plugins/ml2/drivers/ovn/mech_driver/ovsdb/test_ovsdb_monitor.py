@@ -1244,6 +1244,143 @@ class TestChassisEvent(base.BaseTestCase):
         self.assertFalse(self.nb_ovn.ha_chassis_group_add_chassis.called)
         self.assertFalse(self.nb_ovn.ha_chassis_group_del_chassis.called)
 
+    def _create_chassis_row(self, azs=None):
+        cms_options = 'enable-chassis-as-gw'
+        if azs:
+            cms_options += ',availability-zones=' + ':'.join(azs)
+        return fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'name': 'SpongeBob',
+                   'other_config': {'ovn-cms-options': cms_options}})
+
+    def _create_router_and_network_hcgs(self):
+        # Router HA Chassis Group without AZ hints.
+        hcg_router = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'ha_chassis': [], 'name': 'neutron-router',
+                   'external_ids': {
+                       ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: '',
+                       ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: 'router'}})
+        # Router HA Chassis Group with AZ hints.
+        hcg_router_az = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'ha_chassis': [], 'name': 'neutron-router-az',
+                   'external_ids': {
+                       ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: 'az-1',
+                       ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: 'router-az'}})
+        # Network HA Chassis Group without AZ hints.
+        hcg_net = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'ha_chassis': [], 'name': 'neutron-net',
+                   'external_ids': {
+                       ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: '',
+                       ovn_const.OVN_NETWORK_ID_EXT_ID_KEY: 'net'}})
+        self.nb_ovn.db_list_rows.return_value.execute.return_value = [
+            hcg_router, hcg_router_az, hcg_net]
+
+    def test_handle_ha_chassis_group_changes_create_router_no_azs(self):
+        # A new gateway chassis with AZs is added to the router HA Chassis
+        # Group without AZ hints, but not to the network one.
+        self._create_router_and_network_hcgs()
+        row = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_CREATE, row, mock.Mock())
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_called_once_with(
+            'neutron-router', 'SpongeBob',
+            priority=ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY - 1)
+
+    def test_handle_ha_chassis_group_changes_delete_router_no_azs(self):
+        self._create_router_and_network_hcgs()
+        row = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_DELETE, row, mock.Mock())
+        self.nb_ovn.ha_chassis_group_del_chassis.assert_called_once_with(
+            'neutron-router', 'SpongeBob', if_exists=True)
+
+    def test_handle_ha_chassis_group_changes_update_add_azs(self):
+        # A gateway chassis now belongs to an AZ: it is removed from the
+        # network HA Chassis Group without AZ hints but kept in the router
+        # HA Chassis Group without AZ hints.
+        self._create_router_and_network_hcgs()
+        old = self._create_chassis_row()
+        new = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_UPDATE, new, old)
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_not_called()
+        self.nb_ovn.ha_chassis_group_del_chassis.assert_called_once_with(
+            'neutron-net', 'SpongeBob', if_exists=True)
+
+    def test_handle_ha_chassis_group_changes_update_remove_azs(self):
+        # A gateway chassis no longer belongs to any AZ: it is added to the
+        # network HA Chassis Group without AZ hints and removed from the
+        # router HA Chassis Group with AZ hints. The router HA Chassis
+        # Group without AZ hints is not modified.
+        self._create_router_and_network_hcgs()
+        old = self._create_chassis_row(azs=['az-1'])
+        new = self._create_chassis_row()
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_UPDATE, new, old)
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_called_once_with(
+            'neutron-net', 'SpongeBob',
+            priority=ovn_const.HA_CHASSIS_GROUP_HIGHEST_PRIORITY - 1)
+        self.nb_ovn.ha_chassis_group_del_chassis.assert_called_once_with(
+            'neutron-router-az', 'SpongeBob', if_exists=True)
+
+    def _create_router_hcg_with_priorities(self, priorities, az_hints=''):
+        ha_chassis = [
+            fakes.FakeOvsdbTable.create_one_ovsdb_table(
+                attrs={'chassis_name': 'ch%s' % idx, 'priority': priority})
+            for idx, priority in enumerate(priorities)]
+        hcg_router = fakes.FakeOvsdbTable.create_one_ovsdb_table(
+            attrs={'ha_chassis': ha_chassis, 'name': 'neutron-router',
+                   'external_ids': {
+                       ovn_const.OVN_AZ_HINTS_EXT_ID_KEY: az_hints,
+                       ovn_const.OVN_ROUTER_ID_EXT_ID_KEY: 'router'}})
+        self.nb_ovn.db_list_rows.return_value.execute.return_value = [
+            hcg_router]
+        return hcg_router
+
+    def test_handle_ha_chassis_group_changes_router_full(self):
+        # A router HA Chassis Group created by the OVN L3 scheduler for a
+        # VLAN/flat gateway is created with the priorities
+        # 1..MAX_GW_CHASSIS. It is already full, so it is not modified.
+        self._create_router_hcg_with_priorities(
+            list(range(ovn_const.MAX_GW_CHASSIS, 0, -1)))
+        row = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_CREATE, row, mock.Mock())
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_not_called()
+        self.nb_ovn.ha_chassis_group_del_chassis.assert_not_called()
+
+    def test_handle_ha_chassis_group_changes_router_full_az_update(self):
+        # Same as above but through the AZ update path, where the group was
+        # emptied of AZ chassis and is filled again.
+        self._create_router_hcg_with_priorities(
+            list(range(ovn_const.MAX_GW_CHASSIS, 0, -1)), az_hints='az-0')
+        old = self._create_chassis_row(azs=['az-1'])
+        new = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_UPDATE, new, old)
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_not_called()
+
+    def test_handle_ha_chassis_group_changes_no_priority_left(self):
+        # The HA Chassis Group has less members than MAX_CHASSIS_IN_HA_GROUP
+        # but its lowest priority is HA_CHASSIS_GROUP_LOWEST_PRIORITY. The
+        # next priority would be -1, not accepted by the schema.
+        hcg_router = self._create_router_hcg_with_priorities([2, 1, 0])
+        self.assertEqual(ovn_const.HA_CHASSIS_GROUP_LOWEST_PRIORITY,
+                         min(hc.priority for hc in hcg_router.ha_chassis))
+        row = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_CREATE, row, mock.Mock())
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_not_called()
+
+    def test_handle_ha_chassis_group_changes_router_not_full(self):
+        # A router HA Chassis Group with room left accepts the Chassis with
+        # the next lower priority.
+        self._create_router_hcg_with_priorities([5, 4, 3])
+        row = self._create_chassis_row(azs=['az-0'])
+        self.event.handle_ha_chassis_group_changes(
+            self.event.ROW_CREATE, row, mock.Mock())
+        self.nb_ovn.ha_chassis_group_add_chassis.assert_called_once_with(
+            'neutron-router', 'SpongeBob', priority=2)
+
 
 class TestChassisAgentDownEvent(base.BaseTestCase):
 
