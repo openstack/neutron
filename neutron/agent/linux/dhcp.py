@@ -1892,7 +1892,10 @@ class DeviceManager:
                     net = netaddr.IPNetwork(subnet.cidr)
                     ip_cidrs.append(f'{gateway}/{net.prefixlen}')
 
-        if self.conf.force_metadata or self.conf.enable_isolated_metadata:
+        if ((self.conf.force_metadata or
+             self.conf.enable_isolated_metadata) and
+                not any(ovn_utils.is_ovn_metadata_port(p)
+                        for p in network.ports)):
             ip_cidrs.append(constants.METADATA_CIDR)
             if need_ipv6_metadata and netutils.is_ipv6_enabled():
                 ip_cidrs.append(constants.METADATA_V6_CIDR)

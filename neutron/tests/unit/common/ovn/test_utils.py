@@ -262,10 +262,19 @@ class TestUtils(base.BaseTestCase):
         non_meta_port_1 = {
             'device_owner': n_const.DEVICE_OWNER_DHCP,
             'device_id': constants.OVN_METADATA_PREFIX + '12345'}
+        non_meta_port_2 = {}
+        non_meta_port_3 = {
+            'device_owner': n_const.DEVICE_OWNER_DISTRIBUTED}
+        non_meta_port_4 = {
+            'device_owner': n_const.DEVICE_OWNER_DISTRIBUTED,
+            'device_id': None}
 
         self.assertTrue(utils.is_ovn_metadata_port(meta_port))
         self.assertFalse(utils.is_ovn_metadata_port(non_meta_port_0))
         self.assertFalse(utils.is_ovn_metadata_port(non_meta_port_1))
+        self.assertFalse(utils.is_ovn_metadata_port(non_meta_port_2))
+        self.assertFalse(utils.is_ovn_metadata_port(non_meta_port_3))
+        self.assertFalse(utils.is_ovn_metadata_port(non_meta_port_4))
 
     def test_is_ovn_lb_hm_port(self):
         ovn_lb_hm_port = {
