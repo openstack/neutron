@@ -50,18 +50,11 @@ for this event.
 Metadata proxy
 ~~~~~~~~~~~~~~
 
-The ``UnixDomainWSGIServer`` class has been replaced with a new implementation.
-This implementation does not rely on ``neutron.api.wsgi.Server`` nor
-``eventlet.wsgi.server``. It inherits from the built-in library class
-``socketserver.StreamRequestHandler``.
-
-.. note::
-
-  This implementation doesn't use ``oslo_services`` to spawn the
-  processes or the local threads depending on the ``metadata_workers``
-  configuration variable. Right now only the embedded form (local thread)
-  is implemented (``metadata_workers=0``, the default value). Future
-  implementations will enable again this configuration variable.
+The metadata proxy uses ``MetadataProxyServer``, a subclass of
+``socketserver.UnixStreamServer``. A positive ``metadata_workers`` value sets
+the maximum number of threads in the worker pool. With a value of ``0``,
+the server handles requests directly in the server thread. The OVN agent's
+metadata extension defaults to ``0``.
 
 
 OVN metadata agent
@@ -70,15 +63,18 @@ OVN metadata agent
 Metadata proxy
 ~~~~~~~~~~~~~~
 
-The OVN metadata agent uses the same implementation as the OVN agent. The same
-limitations apply.
+The metadata extension of ``neutron-ovn-agent`` replaces the standalone
+``neutron-ovn-metadata-agent``.
 
 
 Metadata agent
 --------------
 
-The Metadata agent uses the same implementation as the OVN agent and the same
-limitations apply. The ``MetadataProxyHandler`` class is now instantiated every
+The ``neutron-metadata-agent`` uses the same metadata proxy server. If
+``metadata_workers`` is unset, it defaults to half the detected CPU count,
+rounded down.
+
+The ``MetadataProxyHandler`` class is now instantiated every
 time a new request is done; after the call, the instance is destroyed. The
 cache used to store the previous RPC calls results is no longer relevant and
 has been removed. In order to implement an RPC cache, it should be implemented
