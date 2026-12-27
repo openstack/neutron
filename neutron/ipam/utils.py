@@ -43,8 +43,12 @@ def check_gateway_invalid_in_subnet(cidr, gateway):
     # 'network' or the 'broadcast address (only in IPv4)'.
     # If gateway is out of subnet, there is no way to
     # check since we don't have gateway's subnet cidr.
+    # A /31 has no network or broadcast address (RFC 3021), so both of its
+    # addresses are valid. The only address of a /32 is not: it would leave
+    # no address for the ports.
     return (ip in net and
             (net.version == constants.IP_VERSION_4 and
+             net.prefixlen != 31 and
              ip in (net.network, net[-1])))
 
 

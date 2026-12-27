@@ -429,6 +429,10 @@ class TestSubnetRequestMetaclass(base.BaseTestCase):
         self.assertRaises(ipam_exc.IpamValueInvalid, method, cidr4,
                           cidr4.broadcast)
 
+        cidr4_31 = netaddr.IPNetwork('192.0.2.0/31')
+        self.assertIsNone(method(cidr4_31, cidr4_31.ip))
+        self.assertIsNone(method(cidr4_31, cidr4_31.ip + 1))
+
         cidr6 = netaddr.IPNetwork('2001:db8::/64')
         self.assertIsNone(method(cidr6, cidr6.ip + 1))
         self.assertIsNone(method(cidr6, cidr6.ip))
