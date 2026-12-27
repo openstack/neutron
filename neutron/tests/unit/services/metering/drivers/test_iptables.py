@@ -250,6 +250,13 @@ class IptablesDriverTestCase(base.BaseTestCase):
         self.assertIsNone(rm.snat_iptables_manager)
         self.assertFalse(self.metering._process_metering_label.called)
 
+    def test_transaction_not_entered_does_not_block_apply(self):
+        im = mock.Mock()
+        iptables_driver.IptablesManagerTransaction(im)
+        with iptables_driver.IptablesManagerTransaction(im):
+            im.apply.assert_not_called()
+        im.apply.assert_called_once_with()
+
     def test_process_metering_label_rules(self):
         self.namespace_exists.return_value = True
         self.metering.add_metering_label(None, TEST_ROUTERS)
