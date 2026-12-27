@@ -46,11 +46,10 @@ class IptablesManagerTransaction:
     def __init__(self, im):
         self.im = im
 
-        transaction = self.__transactions.get(im, 0)
-        transaction += 1
-        self.__transactions[im] = transaction
-
     def __enter__(self):
+        transaction = self.__transactions.get(self.im, 0)
+        transaction += 1
+        self.__transactions[self.im] = transaction
         return self.im
 
     def __exit__(self, type, value, traceback):
