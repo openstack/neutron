@@ -23,9 +23,10 @@ def check_subnet_ip(cidr: str | netaddr.IPNetwork,
     """Validate that the IP address is on the subnet."""
     ip = netaddr.IPAddress(ip_address)
     net = netaddr.IPNetwork(cidr)
-    # Check that the IP is valid on subnet. In IPv4 this cannot be the
-    # network or the broadcast address
     if net.version == constants.IP_VERSION_4:
+        # Match generate_pools(): all addresses in a /31 or /32 are usable.
+        if net.prefixlen >= 31:
+            return ip in net
         return ip != net.network and ip != net.broadcast and ip in net
     # NOTE(njohnston): In some cases the code cannot know the owner of the
     # port. In these cases port_owner should an empty string, and we pass it

@@ -2696,6 +2696,23 @@ fixed_ips=ip_address%%3D%s&fixed_ips=ip_address%%3D%s&fixed_ips=subnet_id%%3D%s
             self.assertEqual(0, len(alloc))
             self._delete('ports', port['port']['id'])
 
+    def test_requested_fixed_ip_v4_31(self):
+        with self.subnet(cidr='192.0.2.0/31', gateway_ip=None,
+                         enable_dhcp=False) as subnet:
+            fixed_ip = {'subnet_id': subnet['subnet']['id'],
+                        'ip_address': '192.0.2.0'}
+            with self.port(subnet=subnet, fixed_ips=[fixed_ip]) as port:
+                self.assertEqual([fixed_ip], port['port']['fixed_ips'])
+
+    def test_requested_fixed_ip_v4_32(self):
+        with self.subnet(cidr='192.0.2.1/32', gateway_ip=None,
+                         enable_dhcp=False) as subnet:
+            with self.port(subnet=subnet,
+                           fixed_ips=[{'ip_address': '192.0.2.1'}]) as port:
+                self.assertEqual([{'subnet_id': subnet['subnet']['id'],
+                                   'ip_address': '192.0.2.1'}],
+                                 port['port']['fixed_ips'])
+
     def test_requested_invalid_fixed_ips(self):
         with self.subnet() as subnet:
             subnet_ip_net = netaddr.IPNetwork(subnet['subnet']['cidr'])

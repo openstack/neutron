@@ -32,6 +32,19 @@ class TestIpamUtils(base.BaseTestCase):
         self.assertTrue(utils.check_subnet_ip('1.1.1.0/24', '1.1.1.1'))
         self.assertTrue(utils.check_subnet_ip('1.1.1.0/24', '1.1.1.254'))
 
+    def test_check_subnet_ip_v4_30(self):
+        self.assertFalse(utils.check_subnet_ip('192.0.2.0/30', '192.0.2.0'))
+        self.assertFalse(utils.check_subnet_ip('192.0.2.0/30', '192.0.2.3'))
+
+    def test_check_subnet_ip_v4_31(self):
+        self.assertTrue(utils.check_subnet_ip('192.0.2.0/31', '192.0.2.0'))
+        self.assertTrue(utils.check_subnet_ip('192.0.2.0/31', '192.0.2.1'))
+        self.assertFalse(utils.check_subnet_ip('192.0.2.0/31', '192.0.2.2'))
+
+    def test_check_subnet_ip_v4_32(self):
+        self.assertTrue(utils.check_subnet_ip('192.0.2.1/32', '192.0.2.1'))
+        self.assertFalse(utils.check_subnet_ip('192.0.2.1/32', '192.0.2.0'))
+
     def test_check_subnet_ip_v6_owner_router_or_not_defined(self):
         for port_owner in (constants.ROUTER_PORT_OWNERS + ('', )):
             # IP address == network

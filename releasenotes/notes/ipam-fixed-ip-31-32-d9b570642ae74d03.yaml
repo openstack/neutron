@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    When creating a port, you can now explicitly request the first
+    address of an IPv4 /31 subnet or the only address of an IPv4 /32
+    subnet. Neutron previously rejected these requests even when it
+    could allocate the same address automatically. See
+    `bug 2193691 <https://bugs.launchpad.net/neutron/+bug/2193691>`_.
