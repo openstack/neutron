@@ -367,6 +367,7 @@ class MeteringAgentWithStateReport(MeteringAgent):
             'agent_type': constants.AGENT_TYPE_METERING}
 
     def init_host(self):
+        super().init_host()
         self.state_rpc = agent_rpc.PluginReportStateAPI(topics.REPORTS)
         report_interval = cfg.CONF.AGENT.report_interval
         if report_interval:
