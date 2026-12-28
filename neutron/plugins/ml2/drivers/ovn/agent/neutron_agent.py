@@ -29,6 +29,11 @@ class NeutronAgent(abc.ABC):
     types: dict[str, type["NeutronAgent"]] = {}
 
     def __init_subclass__(cls):
+        if not isinstance(cls.chassis_private_keys,
+                          (tuple, list, set, frozenset)):
+            raise TypeError(
+                f'{cls.__name__} must define "chassis_private_keys" as a '
+                f'tuple, list, or set of Chassis_Private.external_ids keys')
         NeutronAgent.types[cls.agent_type] = cls
 
     def __init__(self, chassis_private):
@@ -78,6 +83,16 @@ class NeutronAgent(abc.ABC):
 
     @property
     @abc.abstractmethod
+    def chassis_private_keys(self):
+        pass
+
+    @staticmethod
+    @abc.abstractmethod
+    def id_from_chassis_private(chassis_private):
+        pass
+
+    @property
+    @abc.abstractmethod
     def agent_id(self):
         pass
 
@@ -90,6 +105,9 @@ class NeutronAgent(abc.ABC):
 class ControllerAgent(NeutronAgent):
     agent_type = ovn_const.OVN_CONTROLLER_AGENT
     binary = 'ovn-controller'
+    # The "Chassis" and "Chassis_Private" registers are deleted with the
+    # controller agent, so no individual external_ids keys need cleanup.
+    chassis_private_keys = ()
 
     @staticmethod
     def __new__(cls, chassis_private):
@@ -119,6 +137,7 @@ class ControllerGatewayAgent(ControllerAgent):
 class OVNNeutronAgent(NeutronAgent):
     agent_type = ovn_const.OVN_NEUTRON_AGENT
     binary = 'neutron-ovn-agent'
+    chassis_private_keys = ovn_const.OVN_AGENT_NEUTRON_KEYS
 
     @staticmethod
     def id_from_chassis_private(chassis_private):

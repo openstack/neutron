@@ -65,6 +65,7 @@ from neutron.db import securitygroups_db
 from neutron.db import segments_db
 from neutron.objects import network as network_obj
 from neutron.objects import ports as ports_obj
+from neutron.plugins.ml2.drivers.ovn.agent import neutron_agent as n_agent
 from neutron.plugins.ml2.drivers.ovn.mech_driver import mech_driver
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import impl_idl_ovn
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import maintenance
@@ -4182,6 +4183,101 @@ class TestOVNMechanismDriver(TestOVNMechanismDriverBase):
     def test__delete_agent_chassis_other_agent(self):
         self._test__delete_agent_chassis(const.AGENT_TYPE_DHCP,
                                          deleted=False)
+
+    def _test__delete_agent_chassis_private_keys(
+            self, agent_type, is_active=False, chassis_name=None,
+            ch_private_exists=True,
+            id_key=ovn_const.OVN_AGENT_NEUTRON_ID_KEY,
+            expected_keys=ovn_const.OVN_AGENT_NEUTRON_KEYS,
+            removed=True):
+        chassis_name = chassis_name or uuidutils.generate_uuid()
+        agent_id = uuidutils.generate_uuid()
+        other_row = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': uuidutils.generate_uuid(),
+                   'external_ids': {id_key: uuidutils.generate_uuid()}})
+        row = fakes.FakeOvsdbRow.create_one_ovsdb_row(
+            attrs={'name': chassis_name,
+                   'external_ids': {
+                       id_key: agent_id,
+                       ovn_const.OVN_AGENT_OVN_BRIDGE: 'br-int',
+                   }})
+        rows = [other_row] + ([row] if ch_private_exists else [])
+        payload = events.DBEventPayload(
+            mock.Mock(),
+            states=(mock.Mock(agent_type=agent_type, is_active=is_active),),
+            resource_id=agent_id)
+        sb_ovn = self.mech_driver.sb_ovn = mock.MagicMock()
+        sb_ovn.db_list_rows.return_value.execute.return_value = rows
+        self.mech_driver._delete_agent_chassis_private_keys(
+            resources.AGENT, events.AFTER_DELETE, mock.ANY, payload)
+        sb_ovn.db_destroy.assert_not_called()
+        sb_ovn.chassis_del.assert_not_called()
+        if removed and ch_private_exists:
+            sb_ovn.db_list_rows.assert_called_once_with('Chassis_Private')
+            sb_ovn.db_remove.assert_called_once_with(
+                'Chassis_Private', chassis_name, 'external_ids',
+                *expected_keys, if_exists=True)
+            sb_ovn.db_remove.return_value.execute.assert_called_once_with(
+                check_error=True)
+        else:
+            sb_ovn.db_remove.assert_not_called()
+            if not removed:
+                sb_ovn.db_list_rows.assert_not_called()
+
+    def test__delete_agent_chassis_private_keys_ovn_neutron_agent(self):
+        self._test__delete_agent_chassis_private_keys(
+            ovn_const.OVN_NEUTRON_AGENT)
+
+    def test__delete_agent_chassis_private_keys_non_uuid_chassis_name(self):
+        self._test__delete_agent_chassis_private_keys(
+            ovn_const.OVN_NEUTRON_AGENT,
+            chassis_name='compute-0.example.com')
+
+    def test__delete_agent_chassis_private_keys_alive(self):
+        self._test__delete_agent_chassis_private_keys(
+            ovn_const.OVN_NEUTRON_AGENT, is_active=True, removed=False)
+
+    def test__delete_agent_chassis_private_keys_no_chassis_private(self):
+        self._test__delete_agent_chassis_private_keys(
+            ovn_const.OVN_NEUTRON_AGENT, ch_private_exists=False)
+
+    def test__delete_agent_chassis_private_keys_controller(self):
+        self._test__delete_agent_chassis_private_keys(
+            ovn_const.OVN_CONTROLLER_AGENT, removed=False)
+
+    def test__delete_agent_chassis_private_keys_other_agent(self):
+        self._test__delete_agent_chassis_private_keys(
+            const.AGENT_TYPE_DHCP, removed=False)
+
+    def test__delete_agent_chassis_private_keys_custom_agent(self):
+        custom_type = 'Custom OVN agent'
+        custom_id_key = 'plugin:custom-agent-id'
+        custom_keys = (custom_id_key, 'plugin:custom-agent-sb-cfg',
+                       'plugin:custom-agent-desc')
+
+        class CustomOVNAgent(n_agent.NeutronAgent):
+            agent_type = custom_type
+            binary = 'custom-ovn-agent'
+            chassis_private_keys = custom_keys
+
+            @staticmethod
+            def id_from_chassis_private(chassis_private):
+                return chassis_private.external_ids.get(custom_id_key)
+
+            @property
+            def agent_id(self):
+                return self.id_from_chassis_private(self.chassis_private)
+
+            @property
+            def description(self):
+                return ''
+
+        self.addCleanup(n_agent.NeutronAgent.types.pop, custom_type, None)
+        self._test__delete_agent_chassis_private_keys(
+            custom_type, id_key=custom_id_key, expected_keys=custom_keys)
+        self._test__delete_agent_chassis_private_keys(
+            custom_type, is_active=True, id_key=custom_id_key,
+            expected_keys=custom_keys, removed=False)
 
 
 class OVNMechanismDriverTestCase(MechDriverSetupBase,

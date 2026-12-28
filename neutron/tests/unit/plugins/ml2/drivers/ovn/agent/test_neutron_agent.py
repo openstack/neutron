@@ -129,6 +129,65 @@ class TestNeutronAgentState(base.BaseTestCase):
             ovn_const.OVN_CONTROLLER_AGENT, ch_private)
         self.assertIsInstance(agent, neutron_agent.ControllerAgent)
 
+    def test_chassis_private_keys(self):
+        self.assertEqual(
+            (), neutron_agent.ControllerAgent.chassis_private_keys)
+        self.assertEqual(
+            (), neutron_agent.ControllerGatewayAgent.chassis_private_keys)
+        self.assertEqual(ovn_const.OVN_AGENT_NEUTRON_KEYS,
+                         neutron_agent.OVNNeutronAgent.chassis_private_keys)
+
+    def test_subclass_without_chassis_private_keys_fails(self):
+        missing_type = 'Missing keys agent'
+
+        def _define_missing():
+            class MissingKeysAgent(neutron_agent.NeutronAgent):
+                agent_type = missing_type
+                binary = 'missing-agent'
+
+                @staticmethod
+                def id_from_chassis_private(chassis_private):
+                    return None
+
+                @property
+                def agent_id(self):
+                    return None
+
+                @property
+                def description(self):
+                    return ''
+
+            return MissingKeysAgent
+
+        self.assertRaises(TypeError, _define_missing)
+        self.assertNotIn(missing_type, neutron_agent.NeutronAgent.types)
+
+    def test_subclass_with_invalid_chassis_private_keys_fails(self):
+        invalid_type = 'Invalid keys agent'
+
+        def _define_string_keys():
+            class StringKeysAgent(neutron_agent.NeutronAgent):
+                agent_type = invalid_type
+                binary = 'string-agent'
+                chassis_private_keys = 'neutron:single-key'
+
+                @staticmethod
+                def id_from_chassis_private(chassis_private):
+                    return None
+
+                @property
+                def agent_id(self):
+                    return None
+
+                @property
+                def description(self):
+                    return ''
+
+            return StringKeysAgent
+
+        self.assertRaises(TypeError, _define_string_keys)
+        self.assertNotIn(invalid_type, neutron_agent.NeutronAgent.types)
+
 
 class TestNeutronAgentDb(testlib_api.SqlTestCase):
     """Store the OVN agents in the Neutron DB, as the ML2/OVN driver does."""
