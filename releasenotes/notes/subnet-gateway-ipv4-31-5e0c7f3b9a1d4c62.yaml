@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Either address of an IPv4 /31 subnet can now be its gateway. Neutron
+    previously rejected both of them as the network and broadcast addresses,
+    which a /31 subnet does not have. Creating such a subnet without a
+    ``gateway_ip`` also failed, because Neutron rejected the default gateway
+    that it had chosen.

@@ -4257,6 +4257,31 @@ class TestSubnetsV2(NeutronDbPluginV2TestCase):
                                 webob.exc.HTTPClientError.code,
                                 gateway_ip='10.0.0.255')
 
+    def test_create_subnet_v4_31_gw_in_subnet(self):
+        for gateway_ip, port_ip in (('192.0.2.0', '192.0.2.1'),
+                                    ('192.0.2.1', '192.0.2.0')):
+            with self.network() as network, self.subnet(
+                    network=network, cidr='192.0.2.0/31',
+                    gateway_ip=gateway_ip, enable_dhcp=False) as subnet:
+                self.assertEqual(gateway_ip, subnet['subnet']['gateway_ip'])
+                self.assertEqual([{'start': port_ip, 'end': port_ip}],
+                                 subnet['subnet']['allocation_pools'])
+
+    def test_create_subnet_v4_31_default_gw(self):
+        with self.subnet(cidr='192.0.2.0/31', enable_dhcp=False) as subnet:
+            self.assertEqual('192.0.2.1', subnet['subnet']['gateway_ip'])
+            self.assertEqual([{'start': '192.0.2.0', 'end': '192.0.2.0'}],
+                             subnet['subnet']['allocation_pools'])
+
+    def test_create_subnet_v4_32_gw_in_subnet_returns_400(self):
+        with self.network() as network:
+            self._create_subnet(self.fmt,
+                                network['network']['id'],
+                                '192.0.2.1/32',
+                                webob.exc.HTTPClientError.code,
+                                gateway_ip='192.0.2.1',
+                                enable_dhcp=False)
+
     def test_create_subnet_with_allocation_pool(self):
         gateway_ip = '10.0.0.1'
         cidr = '10.0.0.0/24'
@@ -5132,6 +5157,15 @@ class TestSubnetsV2(NeutronDbPluginV2TestCase):
                                               subnet['subnet']['id'])
                 res = req.get_response(self.api)
                 self._check_http_response(res, webob.exc.HTTPClientError.code)
+
+    def test_update_subnet_v4_31_gw_in_subnet(self):
+        pools = [{'start': '192.0.2.1', 'end': '192.0.2.1'}]
+        with self.subnet(cidr='192.0.2.0/31', gateway_ip=None,
+                         allocation_pools=pools,
+                         enable_dhcp=False) as subnet:
+            data = {'subnet': {'gateway_ip': '192.0.2.0'}}
+            res = self._update('subnets', subnet['subnet']['id'], data)
+            self.assertEqual('192.0.2.0', res['subnet']['gateway_ip'])
 
     def test_update_subnet_inconsistent_ipv4_gatewayv6(self):
         with self.network() as network:
