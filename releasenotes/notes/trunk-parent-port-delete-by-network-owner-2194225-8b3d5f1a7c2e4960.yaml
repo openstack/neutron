@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The owner of a network can no longer delete a port of another project on
+    it while the port is the parent of a trunk. The request deleted the trunk
+    together with the port. It now fails with a 409 error, as it already did
+    for the owner of the trunk and for an administrator. For more information,
+    see bug `2194225 <https://bugs.launchpad.net/neutron/+bug/2194225>`_.

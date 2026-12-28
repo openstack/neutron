@@ -19,6 +19,7 @@ from neutron_lib.api.definitions import portbindings
 from neutron_lib.callbacks import events
 from neutron_lib.callbacks import registry
 from neutron_lib.callbacks import resources
+from neutron_lib import context
 from neutron_lib.plugins import directory
 from neutron_lib.services.trunk import constants
 from oslo_config import cfg
@@ -92,6 +93,31 @@ class TrunkPluginTestCase(test_plugin.Ml2PluginV2TestCase):
             self._test_delete_port_raise_in_use(
                 parent_port, child_port, child_port['port']['id'],
                 trunk_exc.PortInUseAsSubPort)
+
+    def _test_delete_port_by_network_owner(self, port_id_key, exception):
+        """Delete a port of another project's trunk as the network owner."""
+        net_owner = context.Context(user_id='net-owner',
+                                    project_id='net-owner-project')
+        with self.network(project_id=net_owner.project_id) as network, \
+                self.subnet(network=network,
+                            project_id=net_owner.project_id) as subnet, \
+                self.port(subnet=subnet, is_admin=True) as parent_port, \
+                self.port(subnet=subnet, is_admin=True) as child_port:
+            port_ids = {'parent': parent_port['port']['id'],
+                        'child': child_port['port']['id']}
+            trunk = self._create_test_trunk(
+                parent_port, [create_subport_dict(port_ids['child'])])
+            self.assertRaises(exception, directory.get_plugin().delete_port,
+                              net_owner, port_ids[port_id_key])
+            self.assertIsNotNone(self._get_trunk_obj(trunk['id']))
+
+    def test_delete_port_by_network_owner_raise_in_use_by_trunk(self):
+        self._test_delete_port_by_network_owner(
+            'parent', trunk_exc.PortInUseAsTrunkParent)
+
+    def test_delete_port_by_network_owner_raise_in_use_by_subport(self):
+        self._test_delete_port_by_network_owner(
+            'child', trunk_exc.PortInUseAsSubPort)
 
     def test_delete_trunk_raise_in_use(self):
         with self.port() as port:
