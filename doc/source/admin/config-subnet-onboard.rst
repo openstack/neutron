@@ -128,7 +128,7 @@ the management of a subnet pool:
 
 .. code-block:: console
 
-    $ openstack network onboard subnets provider-net-1 routable-prefixes
+    $ openstack subnet pool add network provider-net-1 routable-prefixes
 
 The subnets on ``provider-net-1`` should now all have their subnetpool_id
 updated to match the UUID of the ``routable-prefixes`` subnet pool:

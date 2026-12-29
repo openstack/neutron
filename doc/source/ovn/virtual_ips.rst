@@ -278,9 +278,9 @@ Neutron side configuration
   .. code-block:: console
 
     $ openstack security group rule create --protocol vrrp \
-        --ethertype IPv4 --direction ingress <security-group>
+        --ethertype IPv4 --ingress <security-group>
     $ openstack security group rule create --protocol vrrp \
-        --ethertype IPv4 --direction egress <security-group>
+        --ethertype IPv4 --egress <security-group>
 
   For multicast VRRP adverts the destination is the ``224.0.0.18``
   multicast group, so the ingress rule also has to allow that address
