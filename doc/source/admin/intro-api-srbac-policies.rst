@@ -63,4 +63,4 @@ Default API policies defined in the Neutron code can be found in the
 References
 ----------
 
-.. [#] https://governance.openstack.org/tc/goals/selected/consistent-and-secure-rbac.html
+.. [#] https://governance.openstack.org/tc/goals/completed/2026.2/consistent-and-secure-rbac.html
