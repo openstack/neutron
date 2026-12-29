@@ -1715,6 +1715,11 @@ class OvsL3AgentNotifierTestCase(test_l3.L3NatTestCaseMixin,
         self.adminContext = context.get_admin_context()
         fake_notifier.reset()
 
+    def test_dhcp_notifier_kept_with_l3_plugin(self):
+        self.assertIs(
+            self.dhcp_notifier,
+            self.plugin.agent_notifiers[constants.AGENT_TYPE_DHCP])
+
     def test_router_add_to_l3_agent_notification(self):
         l3_plugin = directory.get_plugin(plugin_constants.L3)
         l3_notifier = l3_plugin.agent_notifiers[constants.AGENT_TYPE_L3]
