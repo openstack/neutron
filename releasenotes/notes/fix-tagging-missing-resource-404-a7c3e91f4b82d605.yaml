@@ -1,0 +1,17 @@
+---
+fixes:
+  - |
+    Tagging API requests targeting a non-existent or deleted resource now
+    return HTTP 404 (``TagResourceNotFound``) instead of HTTP 500
+    (``KeyError: None``) across all tag endpoints and supported resources.
+    For more information, see bug
+    `2194082 <https://bugs.launchpad.net/neutron/+bug/2194082>`_.
+security:
+  - |
+    Unauthorized tagging API requests for resources that the caller is not
+    permitted to view now return HTTP 404 (``TagResourceNotFound``) instead
+    of HTTP 403 (``PolicyNotAuthorized``), matching standard Neutron API
+    controllers and preventing resource-existence disclosure across projects.
+    Write requests by callers who are authorized to view the resource's tags
+    (for example, a project ``reader`` or another project accessing a shared
+    network) continue to return HTTP 403.
