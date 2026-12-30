@@ -199,7 +199,7 @@ This example uses again the private network, ``demo-net1``
 (b5b729d8-31cc-4d2c-8284-72b3291fec02) which was created in
 `Example 1 - Proof-of-concept`_.
 
-.. note:
+.. note::
 
    The output of the commands is not always shown since it
    is very similar to the above.
