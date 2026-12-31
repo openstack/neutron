@@ -24,8 +24,6 @@ def unique_bridge_name(prefix='br'):
 
 
 class WaitForPortBindingCreatedEvent(event.WaitEvent):
-    event_name = 'WaitForPortBindingCreatedEvent'
-
     def __init__(self, port_name):
         table = 'Port_Binding'
         events = (self.ROW_CREATE,)
@@ -34,8 +32,6 @@ class WaitForPortBindingCreatedEvent(event.WaitEvent):
 
 
 class WaitForPortBindingUpdatedEvent(event.WaitEvent):
-    event_name = 'WaitForPortBindingUpdatedEvent'
-
     def __init__(self, port_name, chassis_id):
         table = 'Port_Binding'
         events = (self.ROW_UPDATE,)
@@ -57,8 +53,6 @@ class WaitForPortBindingUpdatedEvent(event.WaitEvent):
 
 
 class WaitForChassisBgpBridgesEvent(event.WaitEvent):
-    event_name = 'WaitForChassisBgpBridgesEvent'
-
     def __init__(self, chassis_name, expected_bridges, timeout=10):
         table = 'Chassis_Private'
         events = (self.ROW_UPDATE,)

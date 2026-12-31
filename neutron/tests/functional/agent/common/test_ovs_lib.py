@@ -40,8 +40,6 @@ OTHER_CONFIG_DEFAULT = {'max-rate': str(MAX_RATE_DEFAULT),
 
 
 class WaitForPortCreateEvent(event.WaitEvent):
-    event_name = 'WaitForPortCreateEvent'
-
     def __init__(self, port_name):
         table = 'Port'
         events = (self.ROW_CREATE, self.ROW_UPDATE)

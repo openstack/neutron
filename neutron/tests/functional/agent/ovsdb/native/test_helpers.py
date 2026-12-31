@@ -24,8 +24,6 @@ from neutron.tests.functional import base
 
 
 class WaitOvsManagerEvent(idl_event.WaitEvent):
-    event_name = 'WaitOvsManagerEvent'
-
     def __init__(self, manager_target, inactivity_probe=None, event=None):
         table = 'Manager'
         events = (self.ROW_CREATE,) if not event else (event,)

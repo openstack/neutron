@@ -50,8 +50,6 @@ from neutron.tests.unit.extensions import test_l3
 
 
 class WaitForDataPathBindingCreateEvent(event.WaitEvent):
-    event_name = 'WaitForDataPathBindingCreateEvent'
-
     def __init__(self, net_name):
         table = 'Datapath_Binding'
         events = (self.ROW_CREATE,)
@@ -71,8 +69,6 @@ class WaitForDataPathBindingCreateEvent(event.WaitEvent):
 
 
 class WaitForChassisPrivateCreateEvent(event.WaitEvent):
-    event_name = 'WaitForChassisPrivateCreateEvent'
-
     def __init__(self, chassis_name):
         events = (self.ROW_CREATE,)
         conditions = (('name', '=', chassis_name),)
@@ -80,8 +76,6 @@ class WaitForChassisPrivateCreateEvent(event.WaitEvent):
 
 
 class WaitForPortBindingFIPEvent(event.WaitEvent):
-    event_name = 'WaitForPortBindingFIPEvent'
-
     def __init__(self, fip):
         events = (self.ROW_UPDATE, )
         self._fip = fip
@@ -104,7 +98,6 @@ class DistributedLockTestEvent(event.WaitEvent):
         events = (self.ROW_CREATE,)
         super().__init__(
             events, table, (), timeout=15)
-        self.event_name = 'DistributedLockTestEvent'
 
     def run(self, event, row, old):
         self.COUNTER += 1
@@ -112,8 +105,6 @@ class DistributedLockTestEvent(event.WaitEvent):
 
 
 class WaitForLogicalSwitchPortUpdateEvent(event.WaitEvent):
-    event_name = 'WaitForDataPathBindingCreateEvent'
-
     def __init__(self):
         table = 'Logical_Switch_Port'
         events = (self.ROW_UPDATE,)
@@ -121,8 +112,6 @@ class WaitForLogicalSwitchPortUpdateEvent(event.WaitEvent):
 
 
 class WaitForLogicalRouterPortCreateEvent(event.WaitEvent):
-    event_name = 'WaitForLogicalRouterPortCreateEvent'
-
     def __init__(self):
         table = 'Logical_Router_Port'
         events = (self.ROW_CREATE,)
@@ -134,8 +123,6 @@ class GlobalTestEvent(DistributedLockTestEvent):
 
 
 class WaitForPortBindingCreateEvent(event.WaitEvent):
-    event_name = 'WaitForPortBindingCreateEvent'
-
     def __init__(self, net_name):
         table = 'Port_Binding'
         events = (self.ROW_CREATE,)
@@ -146,8 +133,6 @@ class WaitForPortBindingCreateEvent(event.WaitEvent):
 
 class WaitForPortBindingChassisBindEvent(event.WaitEvent):
     """Wait until a logical port is bound to a single chassis on SB."""
-
-    event_name = 'WaitForPortBindingChassisBindEvent'
 
     def __init__(self, logical_port, chassis_name, timeout=10):
         self._logical_port = logical_port

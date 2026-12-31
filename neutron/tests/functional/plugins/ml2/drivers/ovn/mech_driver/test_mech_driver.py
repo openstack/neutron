@@ -1401,7 +1401,6 @@ class AgentWaitEvent(event.WaitEvent):
         events = events or (self.ROW_CREATE,)
         self.chassis_names = chassis_names
         super().__init__(events, 'Chassis_Private', None)
-        self.event_name = "AgentWaitEvent"
 
     def match_fn(self, event, row, old):
         return row.name in self.chassis_names

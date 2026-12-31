@@ -22,7 +22,6 @@ from neutron.common.ovn import constants as ovn_const
 
 
 class WaitForCrLrpPortBindingEvent(event.RowEvent):
-    event_name = 'WaitForCrLrpPortBindingEvent'
     TABLE = 'Port_Binding'
 
     def __init__(self, timeout=5):
@@ -45,16 +44,12 @@ class WaitForCrLrpPortBindingEvent(event.RowEvent):
 
 
 class WaitForCreatePortBindingEvent(test_event.WaitForPortBindingEvent):
-    event_name = 'WaitForCreatePortBindingEvent'
-
     def run(self, event, row, old):
         self.row = row
         super().run(event, row, old)
 
 
 class WaitForUpdatePortBindingEvent(test_event.WaitForPortBindingEvent):
-    event_name = 'WaitForUpdatePortBindingEvent'
-
     def __init__(self, port, mac, timeout=5):
         # Call the super of the superclass to avoid passing CREATE event type
         # to the superclass.
@@ -67,8 +62,6 @@ class WaitForUpdatePortBindingEvent(test_event.WaitForPortBindingEvent):
 
 
 class WaitForCreatePortBindingEventPerType(event.WaitEvent):
-    event_name = 'WaitForCreatePortBindingEventPerType'
-
     def __init__(self, port_type=ovn_const.OVN_CHASSIS_REDIRECT,
                  timeout=5):
         super().__init__((self.ROW_CREATE,), 'Port_Binding',
@@ -76,8 +69,6 @@ class WaitForCreatePortBindingEventPerType(event.WaitEvent):
 
 
 class WaitForLogicalRouterUpdate(event.WaitEvent):
-    event_name = 'WaitForLogicalRouterUpdate'
-
     def __init__(self):
         super().__init__((self.ROW_UPDATE,), 'Logical_Router', None,
                          timeout=30)
