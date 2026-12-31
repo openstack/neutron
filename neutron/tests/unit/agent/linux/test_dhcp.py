@@ -3525,6 +3525,78 @@ class TestDeviceManager(TestConfBase):
         self._test_setup_reserved(enable_isolated_metadata=True,
                                   force_metadata=True)
 
+    def _test_setup_with_ovn_metadata_port(
+            self, enable_isolated_metadata=False, force_metadata=False,
+            ovn_port=None, expect_metadata_ips=False):
+        with mock.patch.object(dhcp.ip_lib, 'IPDevice') as mock_IPDevice:
+            self.conf.register_opt(
+                cfg.BoolOpt('enable_isolated_metadata',
+                            default=enable_isolated_metadata))
+            self.conf.register_opt(
+                cfg.BoolOpt('force_metadata',
+                            default=force_metadata))
+            plugin = mock.Mock()
+            device = mock.Mock()
+            mock_IPDevice.return_value = device
+            device.route.get_gateway.return_value = None
+            mgr = dhcp.DeviceManager(self.conf, plugin)
+
+            network = FakeDualNetwork()
+            network.project_id = 'Project A'
+            network.ports.append(ovn_port or FakeOvnMetadataPort())
+
+            port = dhcp.DictModel({
+                'id': 'abcd-123456789',
+                'mac_address': '00-12-34-56-78-90',
+                'fixed_ips': [
+                    {'subnet_id': network.subnets[0].id,
+                     'ip_address': '192.168.0.6',
+                     'subnet': network.subnets[0]},
+                    {'subnet_id': network.subnets[1].id,
+                     'ip_address': 'fdca:3ba5:a17a:4ba3::2',
+                     'subnet': network.subnets[1]},
+                ],
+            })
+            mgr.setup_dhcp_port = mock.Mock(return_value=port)
+            mgr.driver.get_device_name.return_value = 'ns-XXX'
+            mgr.driver.use_gateway_ips = False
+            self.mock_ip_lib.ensure_device_is_ready.return_value = True
+
+            mgr.setup(network)
+
+            expect_ips = ['192.168.0.6/24', 'fdca:3ba5:a17a:4ba3::2/64']
+            if expect_metadata_ips:
+                expect_ips.extend([
+                    constants.METADATA_CIDR,
+                    constants.METADATA_V6_CIDR])
+            mgr.driver.init_l3.assert_called_once_with(
+                'ns-XXX', expect_ips, namespace='qdhcp-ns')
+
+    def test_setup_with_ovn_metadata_port_force_metadata(self):
+        self._test_setup_with_ovn_metadata_port(force_metadata=True)
+
+    def test_setup_with_ovn_metadata_port_isolated_metadata(self):
+        self._test_setup_with_ovn_metadata_port(enable_isolated_metadata=True)
+
+    def test_setup_with_ovn_metadata_port_both_metadata_flags(self):
+        self._test_setup_with_ovn_metadata_port(
+            enable_isolated_metadata=True, force_metadata=True)
+
+    def test_setup_with_ovn_segment_metadata_port(self):
+        ovn_port = FakeOvnMetadataPort()
+        ovn_port.device_id = (
+            ovn_const.OVN_METADATA_PREFIX +
+            'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')
+        self._test_setup_with_ovn_metadata_port(
+            force_metadata=True, ovn_port=ovn_port)
+
+    def test_setup_with_non_ovn_distributed_port(self):
+        non_ovn_port = FakeOvnMetadataPort()
+        non_ovn_port.device_id = 'non-ovn-distributed-port'
+        self._test_setup_with_ovn_metadata_port(
+            force_metadata=True, ovn_port=non_ovn_port,
+            expect_metadata_ips=True)
+
     def test_setup_reserved_2(self):
         """Test scenario where a network has two reserved ports, and
         update_dhcp_port fails for the first of those.
