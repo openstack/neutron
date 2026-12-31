@@ -1,0 +1,12 @@
+---
+upgrade:
+  - |
+    With the ML2/OVN driver, a one-time maintenance task sets the
+    ``tag_request`` of every existing child Logical_Switch_Port (a trunk
+    subport, or a port nested through its ``binding:profile``) that only
+    has ``tag``, from the Neutron subport's segmentation ID or the
+    ``binding:profile`` ``tag``. Without it, those ports lose their VLAN
+    after an upgrade to OVN 26.03.2 or later, whose ovn-northd clears
+    ``tag`` on ports without ``tag_request``. Upgrade Neutron before OVN.
+    For more information, see bug
+    `2193459 <https://bugs.launchpad.net/neutron/+bug/2193459>`_.

@@ -31,6 +31,7 @@ from neutron_lib import exceptions as n_exc
 from neutron_lib.exceptions import address_group as ag_exc
 from neutron_lib.exceptions import l3 as l3_exc
 from neutron_lib.services.pvlan import constants as pvlan_const
+from neutron_lib.services.trunk import constants as trunk_consts
 from oslo_config import cfg
 from oslo_log import log
 from oslo_utils import strutils
@@ -52,6 +53,7 @@ from neutron.objects import ports as ports_obj
 from neutron.objects import pvlan as pvlan_obj
 from neutron.objects import router as router_obj
 from neutron.objects import securitygroup as sg_obj
+from neutron.objects import trunk as trunk_obj
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import commands
 from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import ovsdb_monitor
 from neutron.services.bgp import constants as bgp_const
@@ -882,6 +884,61 @@ class DBInconsistenciesPeriodics(SchemaAwarePeriodicsBase):
                     cmds.append(self._nb_idl.db_set(
                         'Logical_Switch_Port', port.name,
                         ('tag_request', [tag_request])))
+
+        if cmds:
+            with self._nb_idl.transaction(check_error=True) as txn:
+                for cmd in cmds:
+                    txn.add(cmd)
+
+        raise periodics.NeverAgain()
+
+    # To be removed in the 2029.1 cycle (2nd next SLURP release), with
+    # set_tag_request_on_localnet_ports().
+    # A static spacing value is used here, but this method will only run
+    # once per lock due to the use of periodics.NeverAgain().
+    @has_lock_periodic(
+        periodic_run_limit=ovn_const.MAINTENANCE_TASK_RETRY_LIMIT,
+        spacing=ovn_const.MAINTENANCE_ONE_RUN_TASK_SPACING,
+        run_immediately=True)
+    @log_maintenance_task(
+        start_message=(
+            'Set ``tag_request`` on child ports (trunk subports, nested '
+            'ports) created before Neutron started using it.'))
+    def set_tag_request_on_child_ports(self):
+        """Backfill ``tag_request`` on existing child ports."""
+        context = n_context.get_admin_context()
+        subport_tags = {
+            subport.port_id: subport.segmentation_id
+            for subport in trunk_obj.SubPort.get_objects(
+                context,
+                segmentation_type=trunk_consts.SEGMENTATION_TYPE_VLAN)}
+
+        child_ports = [
+            lsp for lsp in self._nb_idl.db_find_rows(
+                'Logical_Switch_Port').execute(check_error=True)
+            if lsp.parent_name and not lsp.tag_request]
+        nested_ids = [lsp.name for lsp in child_ports
+                      if lsp.name not in subport_tags]
+        profile_tags = {}
+        if nested_ids:
+            for port_id, profile in ports_obj.PortBinding.get_profiles(
+                    context, nested_ids):
+                if profile.get('tag') is not None:
+                    profile_tags.setdefault(port_id, profile['tag'])
+
+        cmds = []
+        for lsp in child_ports:
+            tag = subport_tags.get(lsp.name, profile_tags.get(lsp.name))
+            if tag is None:
+                continue
+            if lsp.tag and lsp.tag != [tag]:
+                LOG.warning('Child port %(port)s has tag %(tag)s in OVN and '
+                            '%(neutron_tag)s in Neutron; setting '
+                            'tag_request to %(neutron_tag)s',
+                            {'port': lsp.name, 'tag': lsp.tag,
+                             'neutron_tag': tag})
+            cmds.append(self._nb_idl.db_set(
+                'Logical_Switch_Port', lsp.name, ('tag_request', [tag])))
 
         if cmds:
             with self._nb_idl.transaction(check_error=True) as txn:
