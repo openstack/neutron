@@ -484,7 +484,7 @@ Links
 
 * Neutron spec: QoS minimum guaranteed packet rate
 
-  * `on specs.openstack.org <https://specs.openstack.org/openstack/neutron-specs/specs/xena/qos-minimum-guaranteed-packet-rate.html>`__
+  * `on specs.openstack.org <https://specs.openstack.org/openstack/neutron-specs/specs/yoga/qos-minimum-guaranteed-packet-rate.html>`__
   * `on review.opendev.org <https://review.opendev.org/785236>`__
 
 * Nova spec: QoS minimum guaranteed packet rate
@@ -511,7 +511,7 @@ Links
 * Implementation
 
   * `on review.opendev.org
-    <https://review.opendev.org/#/q/topic:bp/qos-minimum-guaranteed-packet-rate">`_
+    <https://review.opendev.org/q/topic:bp/qos-minimum-guaranteed-packet-rate>`_
 
 * Known Bugs
 
