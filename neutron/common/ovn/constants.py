@@ -312,8 +312,11 @@ DEFAULT_ADDR_FOR_LSP_WITH_PEER = 'router'
 FIP_ACTION_ASSOCIATE = 'fip_associate'
 FIP_ACTION_DISASSOCIATE = 'fip_disassociate'
 
-# Loadbalancer constants
+# Logical router port constants
 LRP_PREFIX = "lrp-"
+CR_LRP_PREFIX = "cr-lrp-"
+
+# Loadbalancer constants
 RE_PORT_FROM_GWC = re.compile(r'(%s)([\w-]+)_([\w-]+)' % LRP_PREFIX)
 LB_VIP_PORT_PREFIX = "ovn-lb-vip-"
 LB_EXT_IDS_LS_REFS_KEY = 'ls_refs'

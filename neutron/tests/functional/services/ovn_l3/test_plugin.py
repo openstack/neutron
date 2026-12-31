@@ -127,7 +127,7 @@ class TestRouter(base.TestOVNFunctionalBase):
 
             if bind_chassis:
                 gw_port_id = router.get('gw_port_id')
-                logical_port = 'cr-lrp-%s' % gw_port_id
+                logical_port = ovn_utils.ovn_cr_lrouter_port_name(gw_port_id)
                 self.assertTrue(self.cr_lrp_pb_event.wait(logical_port),
                                 msg='lrp %s failed to bind' % logical_port)
                 self.sb_api.lsp_bind(logical_port, bind_chassis,
@@ -155,7 +155,7 @@ class TestRouter(base.TestOVNFunctionalBase):
                 for hc in lrp.ha_chassis_group[0].ha_chassis}
 
     def _bind_router_gateway(self, router, chassis):
-        logical_port = 'cr-lrp-%s' % router['gw_port_id']
+        logical_port = ovn_utils.ovn_cr_lrouter_port_name(router['gw_port_id'])
         n_utils.wait_until_true(
             lambda: self.sb_api.db_find_rows(
                 'Port_Binding', ('logical_port', '=', logical_port)).execute(
@@ -992,7 +992,7 @@ class TestRouter(base.TestOVNFunctionalBase):
         gw_port_id = router.get('gw_port_id')
 
         # Set chassis on chassisredirect port in Port_Binding table
-        logical_port = 'cr-lrp-%s' % gw_port_id
+        logical_port = ovn_utils.ovn_cr_lrouter_port_name(gw_port_id)
         self.assertTrue(self.cr_lrp_pb_event.wait(logical_port),
                         msg='lrp %s failed to bind' % logical_port)
         self.sb_api.lsp_bind(logical_port, self.chassis1,
@@ -1309,7 +1309,7 @@ class TestRouter(base.TestOVNFunctionalBase):
         gw_info = {'network_id': ext1['network']['id']}
         router = self._create_router('router', gw_info=gw_info)
         gw_port_id = router.get('gw_port_id')
-        logical_port = 'cr-lrp-%s' % gw_port_id
+        logical_port = ovn_utils.ovn_cr_lrouter_port_name(gw_port_id)
         self.assertTrue(self.cr_lrp_pb_event.wait(logical_port),
                         msg='lrp %s failed to bind' % logical_port)
         self.sb_api.lsp_bind(logical_port, chassis_list[0],
