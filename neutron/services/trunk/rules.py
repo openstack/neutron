@@ -46,8 +46,10 @@ def enforce_port_deletion_rules(resource, event, trigger, payload=None):
     # non-ML2 plugins might not. To address this we should move the callback
     # registry notification emitted in the ML2 plugin's delete_port() higher
     # up in the plugin hierarchy.
-    context = payload.context
     port_id = payload.resource_id
+    # The owner of a network can delete ports of other projects on it, but
+    # can't see their trunks.
+    context = payload.context.elevated()
     subport_obj = trunk_objects.SubPort.get_object(context, port_id=port_id)
     if subport_obj:
         raise trunk_exc.PortInUseAsSubPort(port_id=port_id,
