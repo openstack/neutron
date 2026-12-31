@@ -255,7 +255,7 @@ class L3_DVRsch_db_mixin(l3agent_sch_db.L3AgentSchedulerDbMixin):
                         context, router_id))
                 related_router_ids |= connected_dvr_router_ids
             related_router_ids = [r_id for r_id in related_router_ids
-                                  if r_id not in list(router_ids)]
+                                  if r_id not in router_ids]
             for router_id in related_router_ids:
                 if self._check_for_rtr_serviceable_ports(
                         admin_context, router_id, port_host):
