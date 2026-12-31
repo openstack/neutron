@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    A ``floatingip.update.end`` notification is now sent when a floating IP
+    is disassociated as a result of its associated port being deleted, for
+    example when deleting an instance. Previously no notification was sent
+    for these floating IPs. For more information see bug
+    `1838403 <https://bugs.launchpad.net/neutron/+bug/1838403>`_.

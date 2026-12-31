@@ -3009,6 +3009,41 @@ class L3NatTestCaseBase(L3NatTestCaseMixin):
                     self.assertEqual(fip['id'], payload.resource_id)
                     self.assertFalse(payload.metadata['association_event'])
 
+    def _get_fip_update_end_notifications(self):
+        return [n['payload']['floatingip'] for n in fake_notifier.NOTIFICATIONS
+                if n['event_type'] == 'floatingip.update.end']
+
+    def test_floatingip_port_delete_sends_update_notification(self):
+        with self.port() as p:
+            private_sub = {'subnet': {'id':
+                                      p['port']['fixed_ips'][0]['subnet_id']}}
+            with self.floatingip_no_assoc(private_sub) as f:
+                fip = f['floatingip']
+                self._update('floatingips', fip['id'],
+                             {'floatingip': {'port_id': p['port']['id']}})
+                fake_notifier.reset()
+                self._delete('ports', p['port']['id'])
+                notifications = self._get_fip_update_end_notifications()
+                self.assertEqual(1, len(notifications))
+                self.assertEqual(fip['id'], notifications[0]['id'])
+                self.assertIsNone(notifications[0]['port_id'])
+                self.assertIsNone(notifications[0]['fixed_ip_address'])
+                self.assertIsNone(notifications[0]['router_id'])
+
+    def test_floatingip_api_disassociate_sends_single_notification(self):
+        with self.port() as p:
+            private_sub = {'subnet': {'id':
+                                      p['port']['fixed_ips'][0]['subnet_id']}}
+            with self.floatingip_no_assoc(private_sub) as f:
+                fip = f['floatingip']
+                self._update('floatingips', fip['id'],
+                             {'floatingip': {'port_id': p['port']['id']}})
+                fake_notifier.reset()
+                self._update('floatingips', fip['id'],
+                             {'floatingip': {'port_id': None}})
+                self.assertEqual(
+                    1, len(self._get_fip_update_end_notifications()))
+
     def test_floatingip_association_on_unowned_router(self):
         # create a router owned by one project and associate the FIP with a
         # different project, assert that the FIP association succeeds

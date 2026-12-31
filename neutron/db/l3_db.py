@@ -124,6 +124,18 @@ class L3_NAT_dbonly_mixin(l3.RouterPluginBase,
                 port=payload.metadata.get('port'))
 
     @staticmethod
+    @registry.receives(resources.FLOATING_IP, [events.AFTER_UPDATE])
+    def _notify_floatingip_port_disassociation(resource, event, trigger,
+                                               payload):
+        # Floating IPs disassociated as a side effect of deleting their port
+        # are not updated via the API, so no notification is otherwise sent.
+        if not payload.metadata.get('port_disassociation'):
+            return
+        notifier = n_rpc.get_notifier('network')
+        notifier.info(payload.context, 'floatingip.update.end',
+                      {'floatingip': payload.latest_state})
+
+    @staticmethod
     @registry.receives(resources.PORT, [events.BEFORE_UPDATE])
     def _prevent_internal_ip_change_for_fip(resource, event,
                                             trigger, payload=None):
@@ -1932,7 +1944,8 @@ class L3_NAT_dbonly_mixin(l3.RouterPluginBase,
                 payload=events.DBEventPayload(
                     context, states=(old_fips[fip_id], fip),
                     resource_id=fip_id,
-                    metadata={'association_event': False}))
+                    metadata={'association_event': False,
+                              'port_disassociation': True}))
         for fip in old_fips.values():
             LOG.info(FIP_ASSOC_MSG,
                      {'fip_id': fip['id'],
