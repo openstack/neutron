@@ -22,6 +22,7 @@ from neutron_lib import constants as n_const
 from neutron_lib import context
 from neutron_lib import exceptions
 from neutron_lib.utils import net as net_utils
+from oslo_policy import policy as oslo_policy
 from oslo_utils import uuidutils
 
 from neutron.conf import policies as conf_policies
@@ -291,14 +292,19 @@ class TaggingControllerDbTestCase(testlib_api.WebTestCase):
     def test__get_resource_info_object_not_present(self):
         missing_id = uuidutils.generate_uuid()
         p_id = self.tc.supported_resources['trunks'] + '_id'
-        res = self.tc._get_resource_info(self.ctx, {p_id: missing_id})
-        self.assertEqual(tagging.EMPTY_RESOURCE_INFO, res)
+        exc = self.assertRaises(
+            tagging.TagResourceNotFound,
+            self.tc._get_resource_info, self.ctx, {p_id: missing_id})
+        self.assertEqual(
+            f'Resource trunks {missing_id} could not be found.',
+            str(exc))
 
     def test__get_resource_info_wrong_resource(self):
         missing_id = uuidutils.generate_uuid()
-        res = self.tc._get_resource_info(self.ctx,
-                                         {'wrong_resource_id': missing_id})
-        self.assertEqual(tagging.EMPTY_RESOURCE_INFO, res)
+        self.assertRaises(
+            tagging.TagResourceNotFound,
+            self.tc._get_resource_info, self.ctx,
+            {'wrong_resource_id': missing_id})
 
     def test_create_tags_for_resource_below_max_tags_limit(self):
         req = mock.Mock(context=self.ctx)
@@ -492,3 +498,121 @@ class TaggingControllerDbTestCase(testlib_api.WebTestCase):
                 self.ctx, mock.ANY, obj_mock)
             self.tc.plugin.update_tags.assert_not_called()
             notify.assert_not_called()
+
+    def _get_all_action_calls(self, req, net_id):
+        return (
+            ('index', self.tc.index, (req,), {'network_id': net_id}),
+            ('show', self.tc.show, (req, 'tag1'), {'network_id': net_id}),
+            ('create', self.tc.create, (req, {'tags': ['tag1']}),
+             {'network_id': net_id}),
+            ('update', self.tc.update, (req, 'tag1'), {'network_id': net_id}),
+            ('update_all', self.tc.update_all, (req, {'tags': ['tag1']}),
+             {'network_id': net_id}),
+            ('delete', self.tc.delete, (req, 'tag1'), {'network_id': net_id}),
+            ('delete_all', self.tc.delete_all, (req,), {'network_id': net_id}),
+        )
+
+    def test_actions_on_deleted_resource_raise_not_found(self):
+        net_id = uuidutils.generate_uuid()
+        net = network_obj.Network(
+            self.ctx, id=net_id, project_id=self.project_id)
+        net.create()
+        net.delete()
+
+        admin_ctx = context.get_admin_context()
+        req = mock.Mock(context=admin_ctx)
+        self.tc.plugin = mock.Mock()
+        with mock.patch('neutron.policy.enforce') as policy_enforce, \
+                mock.patch.object(tagging, 'notify_tag_action') as notify:
+            for name, method, args, kwargs in self._get_all_action_calls(
+                    req, net_id):
+                exc = self.assertRaises(
+                    tagging.TagResourceNotFound, method, *args, **kwargs)
+                self.assertEqual(
+                    f'Resource networks {net_id} could not be found.',
+                    str(exc),
+                    f'Unexpected error message for action {name}')
+            policy_enforce.assert_not_called()
+            self.assertEqual([], self.tc.plugin.mock_calls)
+            notify.assert_not_called()
+
+    def test_read_actions_unauthorized_raise_not_found(self):
+        net_id = uuidutils.generate_uuid()
+        network_obj.Network(
+            self.ctx, id=net_id, project_id=self.project_id).create()
+        req = mock.Mock(context=self.ctx)
+        self.tc.plugin = mock.Mock()
+
+        read_calls = self._get_all_action_calls(req, net_id)[:2]
+        authz_errors = (
+            oslo_policy.PolicyNotAuthorized('get_network:tags', {}, {}),
+            oslo_policy.InvalidScope('get_network:tags', ['project'],
+                                     'system'),
+        )
+        for authz_err in authz_errors:
+            for name, method, args, kwargs in read_calls:
+                with mock.patch('neutron.policy.enforce',
+                                side_effect=authz_err), \
+                        mock.patch('neutron.policy.check') as policy_check:
+                    exc = self.assertRaises(
+                        tagging.TagResourceNotFound, method, *args, **kwargs)
+                    self.assertEqual(
+                        f'Resource networks {net_id} could not be found.',
+                        str(exc),
+                        f'Unexpected error message for action {name}')
+                    policy_check.assert_not_called()
+        self.assertEqual([], self.tc.plugin.mock_calls)
+
+    def test_write_actions_unauthorized_and_unreadable_raise_not_found(self):
+        net_id = uuidutils.generate_uuid()
+        network_obj.Network(
+            self.ctx, id=net_id, project_id=self.project_id).create()
+        req = mock.Mock(context=self.ctx)
+        self.tc.plugin = mock.Mock()
+
+        write_calls = self._get_all_action_calls(req, net_id)[2:]
+        authz_errors = (
+            oslo_policy.PolicyNotAuthorized('action', {}, {}),
+            oslo_policy.InvalidScope('action', ['project'], 'system'),
+        )
+        for authz_err in authz_errors:
+            for name, method, args, kwargs in write_calls:
+                with mock.patch('neutron.policy.enforce',
+                                side_effect=authz_err), \
+                        mock.patch('neutron.policy.check',
+                                   return_value=False) as policy_check, \
+                        mock.patch.object(
+                            tagging, 'notify_tag_action') as notify:
+                    exc = self.assertRaises(
+                        tagging.TagResourceNotFound, method, *args, **kwargs)
+                    self.assertEqual(
+                        f'Resource networks {net_id} could not be found.',
+                        str(exc),
+                        f'Unexpected error message for action {name}')
+                    policy_check.assert_called_once_with(
+                        self.ctx, 'get_network:tags', mock.ANY)
+                    notify.assert_not_called()
+        self.assertEqual([], self.tc.plugin.mock_calls)
+
+    def test_write_actions_unauthorized_but_readable_raise_forbidden(self):
+        net_id = uuidutils.generate_uuid()
+        network_obj.Network(
+            self.ctx, id=net_id, project_id=self.project_id).create()
+        req = mock.Mock(context=self.ctx)
+        self.tc.plugin = mock.Mock()
+
+        write_calls = self._get_all_action_calls(req, net_id)[2:]
+        for name, method, args, kwargs in write_calls:
+            with mock.patch('neutron.policy.enforce',
+                            side_effect=oslo_policy.PolicyNotAuthorized(
+                                'action', {}, {})), \
+                    mock.patch('neutron.policy.check',
+                               return_value=True) as policy_check, \
+                    mock.patch.object(
+                        tagging, 'notify_tag_action') as notify:
+                self.assertRaises(
+                    oslo_policy.PolicyNotAuthorized, method, *args, **kwargs)
+                policy_check.assert_called_once_with(
+                    self.ctx, 'get_network:tags', mock.ANY)
+                notify.assert_not_called()
+        self.assertEqual([], self.tc.plugin.mock_calls)

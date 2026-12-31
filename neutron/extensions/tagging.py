@@ -29,6 +29,8 @@ from neutron_lib.plugins import directory
 from neutron_lib import rpc as n_rpc
 from neutron_lib.services import base as service_base
 from oslo_log import log as logging
+from oslo_policy import policy as oslo_policy
+from oslo_utils import excutils
 
 from neutron._i18n import _
 from neutron.api import extensions
@@ -91,7 +93,6 @@ ResourceInfo = collections.namedtuple(
                      'obj_type',
                      'obj',
                      ])
-EMPTY_RESOURCE_INFO = ResourceInfo(None, None, None)
 
 
 class TagResourceNotFound(exceptions.NotFound):
@@ -149,6 +150,9 @@ class TaggingController:
         :param tags: list of the tags which will be set for the resource
         :return: ``ResourceInfo`` named tuple with the object's type,
                  object's information in the dict and the project ID
+        :raises TagResourceNotFound: if the resource does not exist or no
+                                     supported resource ID is present in
+                                     ``kwargs``
         """
         for key, obj_type in itertools.product(
                 kwargs.keys(), self.supported_resources.keys()):
@@ -157,44 +161,41 @@ class TaggingController:
 
             obj_id = kwargs[key]
             obj_class = OVO_CLS[obj_type]
-            try:
-                field_list = []
-                for attr_name, attr_config in \
-                        attributes.RESOURCES[obj_type].items():
-                    if (attr_config.get('required_by_policy') or
-                            attr_config.get('primary_key') or
-                            'default' not in attr_config):
-                        field_list.append(attr_name)
-                obj_dict = {
-                    constants.ATTRIBUTES_TO_UPDATE: [TAGS]
-                }
-                if tags is not None:
-                    obj_dict[TAGS] = tags
-                obj = obj_class.get_object(context.elevated(), id=obj_id,
-                                           fields=field_list)
-                if not obj:
-                    return EMPTY_RESOURCE_INFO
-                for f_name, f_value in obj.to_dict().items():
-                    if f_name in field_list:
-                        obj_dict[f_name] = f_value
-                # TODO(haleyb): migrate "tenant_id" to "project_id",
-                # remove in G+2
-                project_id = obj_dict.get('project_id')
-                if not project_id:
-                    project_id = obj_dict.get('tenant_id')
-                    obj_dict['project_id'] = project_id
-                    if project_id:
-                        LOG.warning('project_id key not found in request, '
-                                    'using tenant_id instead. This support '
-                                    'has been deprecated and will be removed '
-                                    'in a future release.')
-            except IndexError:
-                return EMPTY_RESOURCE_INFO
+            field_list = []
+            for attr_name, attr_config in (
+                    attributes.RESOURCES[obj_type].items()):
+                if (attr_config.get('required_by_policy') or
+                        attr_config.get('primary_key') or
+                        'default' not in attr_config):
+                    field_list.append(attr_name)
+            obj_dict = {
+                constants.ATTRIBUTES_TO_UPDATE: [TAGS]
+            }
+            if tags is not None:
+                obj_dict[TAGS] = tags
+            obj = obj_class.get_object(context.elevated(), id=obj_id,
+                                       fields=field_list)
+            if not obj:
+                raise TagResourceNotFound(resource=obj_type,
+                                          resource_id=obj_id)
+            for f_name, f_value in obj.to_dict().items():
+                if f_name in field_list:
+                    obj_dict[f_name] = f_value
+            # TODO(haleyb): migrate "tenant_id" to "project_id",
+            # remove in G+2
+            project_id = obj_dict.get('project_id')
+            if not project_id:
+                project_id = obj_dict.get('tenant_id')
+                obj_dict['project_id'] = project_id
+                if project_id:
+                    LOG.warning('project_id key not found in request, '
+                                'using tenant_id instead. This support '
+                                'has been deprecated and will be removed '
+                                'in a future release.')
 
             return ResourceInfo(project_id, obj_type, obj_dict)
 
-        # This should never be returned.
-        return EMPTY_RESOURCE_INFO
+        raise TagResourceNotFound(resource=None, resource_id=None)
 
     def _get_policy_action(self, base_action, obj_type):
         return "{}_{}:{}".format(
@@ -202,14 +203,27 @@ class TaggingController:
             self.supported_resources[obj_type],
             TAGS)
 
+    def _enforce_policy(self, context, base_action, rinfo):
+        action = self._get_policy_action(base_action, rinfo.obj_type)
+        try:
+            policy.enforce(context, action, rinfo.obj)
+        except (oslo_policy.PolicyNotAuthorized, oslo_policy.InvalidScope):
+            # To avoid giving away information, pretend that the resource
+            # doesn't exist if policy does not authorize viewing its tags.
+            with excutils.save_and_reraise_exception() as ctxt:
+                if base_action == 'get' or not policy.check(
+                        context,
+                        self._get_policy_action('get', rinfo.obj_type),
+                        rinfo.obj):
+                    ctxt.reraise = False
+            raise TagResourceNotFound(resource=rinfo.obj_type,
+                                      resource_id=rinfo.obj['id'])
+
     def index(self, request, **kwargs):
         # GET /v2.0/{obj_resource}/{obj_resource_id}/tags
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs)
-        policy.enforce(
-            ctx,
-            self._get_policy_action("get", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "get", rinfo)
         return self.plugin.get_tags(ctx, rinfo.obj_type, rinfo.obj['id'])
 
     def show(self, request, id, **kwargs):
@@ -218,10 +232,7 @@ class TaggingController:
         validate_tag(id)
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs)
-        policy.enforce(
-            ctx,
-            self._get_policy_action("get", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "get", rinfo)
         return self.plugin.get_tag(ctx, rinfo.obj_type, rinfo.obj['id'], id)
 
     def create(self, request, body, **kwargs):
@@ -230,10 +241,7 @@ class TaggingController:
         validate_tags(body)
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs, tags=body[TAGS])
-        policy.enforce(
-            ctx,
-            self._get_policy_action("create", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "create", rinfo)
         validate_tags_limit(rinfo.obj_type, body['tags'])
         notify_tag_action(ctx, 'create.start', rinfo.obj_type,
                           rinfo.obj['id'], body['tags'])
@@ -249,10 +257,7 @@ class TaggingController:
         validate_tag(id)
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs, tags=[id])
-        policy.enforce(
-            ctx,
-            self._get_policy_action("update", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "update", rinfo)
         current_tags = self.plugin.get_tags(
             ctx, rinfo.obj_type, rinfo.obj['id'])['tags']
         new_tags = current_tags + [id]
@@ -271,10 +276,7 @@ class TaggingController:
         validate_tags(body)
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs, tags=body[TAGS])
-        policy.enforce(
-            ctx,
-            self._get_policy_action("update", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "update", rinfo)
         validate_tags_limit(rinfo.obj_type, body['tags'])
         notify_tag_action(ctx, 'update.start', rinfo.obj_type,
                           rinfo.obj['id'], body['tags'])
@@ -290,10 +292,7 @@ class TaggingController:
         validate_tag(id)
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs)
-        policy.enforce(
-            ctx,
-            self._get_policy_action("delete", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "delete", rinfo)
         notify_tag_action(ctx, 'delete.start', rinfo.obj_type,
                           rinfo.obj['id'], [id])
         result = self.plugin.delete_tag(ctx, rinfo.obj_type,
@@ -306,10 +305,7 @@ class TaggingController:
         # DELETE /v2.0/{obj_resource}/{obj_resource_id}/tags
         ctx = request.context
         rinfo = self._get_resource_info(ctx, kwargs)
-        policy.enforce(
-            ctx,
-            self._get_policy_action("delete", rinfo.obj_type),
-            rinfo.obj)
+        self._enforce_policy(ctx, "delete", rinfo)
         notify_tag_action(ctx, 'delete_all.start', rinfo.obj_type,
                           rinfo.obj['id'])
         result = self.plugin.delete_tags(ctx, rinfo.obj_type,
