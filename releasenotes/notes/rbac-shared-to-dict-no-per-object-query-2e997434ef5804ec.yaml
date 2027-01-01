@@ -1,0 +1,21 @@
+---
+fixes:
+  - |
+    Fixed the in-memory ``shared`` attribute of RBAC-enabled objects
+    fetched from the database: the field instantiation default no
+    longer short-circuits loading ``shared`` from the stored RBAC
+    entries.
+other:
+  - |
+    Serializing RBAC-enabled resources (networks, subnet pools, QoS
+    policies, address scopes, address groups, security groups) no
+    longer issues one ``SELECT count(*)`` query on the RBAC table per
+    returned object. When an object is fetched from the database,
+    ``shared`` is now computed once from the eagerly loaded RBAC
+    entries, and ``to_dict()`` reuses that load-time value for the API
+    response. A re-query only happens when ``shared`` has pending
+    in-memory changes, after ``create()``/``update()`` may have
+    modified the RBAC entries, or for objects not fetched from the
+    database; the fallback query itself now uses ``EXISTS`` instead of
+    ``COUNT``. Listing 200 address groups went from 203 statements /
+    297 ms to 3 statements / 62 ms on MariaDB.

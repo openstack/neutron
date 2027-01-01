@@ -21,7 +21,7 @@ from neutron_lib.callbacks import resources
 from neutron_lib.db import api as db_api
 from neutron_lib.db import utils as db_utils
 from neutron_lib import exceptions
-from sqlalchemy import and_, func
+from sqlalchemy import and_
 
 from neutron._i18n import _
 from neutron.common import utils
@@ -37,6 +37,7 @@ class RbacNeutronDbObjectMixin(rbac_db_mixin.RbacPluginMixin,
                                metaclass=abc.ABCMeta):
 
     rbac_db_cls = None
+    _shared_db_synced = False
 
     @classmethod
     @abc.abstractmethod
@@ -73,7 +74,9 @@ class RbacNeutronDbObjectMixin(rbac_db_mixin.RbacPluginMixin,
                  rbac_db_model.action == models.ACCESS_SHARED,
                  rbac_db_model.target_project.in_(
                      ['*', project_id])))
-        return query.with_entities(func.count()).scalar() != 0
+        # EXISTS lets the storage engine stop at the first matching
+        # RBAC entry instead of counting all of them.
+        return context.session.query(query.exists()).scalar()
 
     @classmethod
     def is_shared_with_project(cls, context, obj_id, project_id):
@@ -251,6 +254,20 @@ class RbacNeutronDbObjectMixin(rbac_db_mixin.RbacPluginMixin,
         self._load_shared(db_obj)
         super().from_db_object(db_obj)
 
+    @classmethod
+    def _load_object(cls, context, db_obj, fields=None):
+        # NOTE(ralonsoh): 'shared' cannot be reset inside from_db_object()
+        # because create() and update() call from_db_object() before
+        # _create_post()/_update_post(), which inspect the pending 'shared'
+        # value. super()._load_object() resets all pending changes at the end
+        # of from_db_object(), so calling _load_shared() afterwards computes
+        # 'shared' from the eagerly loaded rbac_entries even when the field
+        # defines a default.
+        obj = super()._load_object(context, db_obj, fields=fields)
+        obj._load_shared(db_obj)
+        obj._shared_db_synced = True
+        return obj
+
     def obj_load_attr(self, attrname):
         if attrname == 'shared':
             return self._load_shared()
@@ -289,6 +306,10 @@ def _update_hook(self, update_orig):
         # NOTE(slaweq): copy of object changes is required to pass it later to
         # _update_post method because update() will reset all those changes
         obj_changes = self.obj_get_changes()
+        # The stored RBAC entries and therefore 'shared' may change in
+        # this transaction: the eagerly loaded value is not valid
+        # anymore.
+        self._shared_db_synced = False
         update_orig(self)
         _update_post(self, obj_changes)
         self._load_shared(db_obj=self.db_obj)
@@ -301,6 +322,10 @@ def _create_post(self):
 
 def _create_hook(self, orig_create):
     with self.db_context_writer(self.obj_context):
+        # The RBAC entries attached below are not visible in the
+        # parent model collection: the eagerly loaded value is not
+        # valid anymore.
+        self._shared_db_synced = False
         orig_create(self)
         _create_post(self)
         self._load_shared(db_obj=self.db_obj)
@@ -309,8 +334,17 @@ def _create_hook(self, orig_create):
 def _to_dict_hook(self, to_dict_orig):
     dct = to_dict_orig(self)
     if self.obj_context:
-        dct['shared'] = self.is_shared_with_project(
-            self.obj_context, self.id, self.obj_context.project_id)
+        if (self._shared_db_synced and
+                self.obj_attr_is_set('shared') and
+                'shared' not in self.obj_get_changes()):
+            # 'shared' was computed from the eagerly loaded
+            # rbac_entries while the object was being fetched from the
+            # database: no need for one extra RBAC query per object
+            # serialized by a list API call.
+            dct['shared'] = self.shared
+        else:
+            dct['shared'] = self.is_shared_with_project(
+                self.obj_context, self.id, self.obj_context.project_id)
     else:
         # most OVO objects on an agent will not have a context set on the
         # object because they will be generated from obj_from_primitive.
